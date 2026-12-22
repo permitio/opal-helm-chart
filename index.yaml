@@ -2,6 +2,23 @@ apiVersion: v1
 entries:
   opal:
   - apiVersion: v2
+    appVersion: 0.10.0
+    created: "2026-12-22T22:51:01.329532207Z"
+    description: Deploy OPAL Server and Client to synchronize policy and data with
+      Open Policy Agent.
+    digest: f8f969d414d7d094c317ccbab419de0ad0c24a36b93c5586cfb4fb52b5e36152
+    home: https://www.opal.ac/
+    icon: https://www.opal.ac/icons/icon-192x192.png
+    kubeVersion: '>= 1.18.0-0'
+    name: opal
+    sources:
+    - https://github.com/permitio/opal-helm-chart
+    - https://github.com/permitio/opal
+    type: application
+    urls:
+    - opal-0.1.0.tgz
+    version: 0.1.0
+  - apiVersion: v2
     appVersion: 0.7.12
     created: "2026-04-28T16:58:38.083526349Z"
     digest: 8586726f29b62c8a1981caa055233b1d21439bdbaba5e36016fa994d5e608218
@@ -320,4 +337,4 @@ entries:
     urls:
     - opal-0.0.2.tgz
     version: 0.0.2
-generated: "2026-04-28T16:58:38.082715862Z"
+generated: "2026-12-22T22:51:01.327899017Z"
