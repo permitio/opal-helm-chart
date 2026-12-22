@@ -88,6 +88,8 @@ spec:
       opal.ac/role: pgsql
   template:
     metadata:
+      annotations:
+        checksum/pgsql-secret: <checksum>
       labels:
         app.kubernetes.io/instance: opal
         app.kubernetes.io/managed-by: Helm
@@ -156,6 +158,8 @@ spec:
       opal.ac/role: server
   template:
     metadata:
+      annotations:
+        checksum/pgsql-secret: <checksum>
       labels:
         app.kubernetes.io/instance: opal
         app.kubernetes.io/managed-by: Helm

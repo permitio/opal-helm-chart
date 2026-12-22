@@ -44,6 +44,15 @@ install=(
   --set-string "server.secrets[0]=$server_secret"
 )
 "${install[@]}" --set client.enabled=false
+database_checksum() {
+  "${kube[@]}" get deployment myopal-opal-pgsql \
+    -o 'go-template={{index .spec.template.metadata.annotations "checksum/pgsql-secret"}}'
+}
+original=$(database_checksum)
+[[ $original =~ ^[a-f0-9]{64}$ ]] || {
+  echo "PostgreSQL is missing its password checksum" >&2
+  exit 1
+}
 
 # Ask OPAL to sign a client token over loopback. Neither credential appears in argv or logs.
 "${kube[@]}" exec -i deployment/myopal-opal-server -c opal-server -- python -I -B - \
@@ -74,3 +83,8 @@ PY
 client_secret=$("${kube[@]}" create secret generic myopal-client-auth \
   --from-file="$work/client" --append-hash -o jsonpath='{.metadata.name}')
 "${install[@]}" --set client.enabled=true --set-string "client.secrets[0]=$client_secret"
+current=$(database_checksum)
+if [[ $current != "$original" ]]; then
+  echo "Upgrading the client unexpectedly rotated the PostgreSQL password" >&2
+  exit 1
+fi

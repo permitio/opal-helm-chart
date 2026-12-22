@@ -87,7 +87,7 @@ OPAL Server 0.10.0 then watches **master**. Set the branch explicitly when your 
 | --- | --- |
 | `server.dataConfigSources.config.entries` | Static [data sources](https://docs.opal.ac/getting-started/running-opal/run-opal-server/data-sources). The local client disables its data updater when no sources are configured. |
 | `server.dataConfigSources.external_source_url` | Fetch the source configuration from an endpoint. |
-| `server.extraEnv`, `client.extraEnv` | Set individual environment variables. Explicit entries override generated values. |
+| `server.extraEnv`, `client.extraEnv` | Override non-sensitive environment variables. Supply credentials using Secrets. |
 | `server.secrets`, `client.secrets` | Import environment variables from a list of existing Kubernetes Secret names. Explicit environment entries take priority. |
 | `server.enabled`, `client.enabled` | Set either to `false` to deploy the other component on its own. |
 | `server.securityContext`, `client.securityContext` | Set pod security options. Use `containerSecurityContext` for the container. Explicit settings take precedence over OpenShift defaults. |
@@ -176,8 +176,12 @@ extraObjects:
 ## Plan an upgrade
 
 - The default OPAL version changes from 0.7.12 to 0.10.0. Provision both authentication
-  Secrets before upgrading. Set `server.secrets` and `client.secrets` to use different names.
-  Restart the affected pods after rotating a Secret consumed as environment variables.
+  Secrets before upgrading. Move credentials out of `extraEnv`. The chart rejects private
+  keys, passphrases, tokens and webhook secrets supplied there.
+- If you already have Secrets, set `server.secrets` and `client.secrets` to their names.
+  Set either list to `[]` only if your platform injects that component's credentials.
+  **Restart the affected pods after rotating external Secrets**, or change the Secret names
+  in the chart to trigger a rollout.
 - The server uses separate startup, readiness and liveness probes. Older server images without
   `/healthz/started` and `/healthz/live` are incompatible with these defaults.
 - The built-in PostgreSQL 19 instance uses an ephemeral volume and runs as UID 70 by default.
@@ -188,8 +192,10 @@ extraObjects:
   its registry, repository and digest together. On OpenShift, verify the container runtime
   provides a passwd entry for the assigned UID, or use an external broadcast backend.
   Helm generates a password on install and reuses the owned Secret on upgrade.
-  Offline renders cannot look up that Secret.
+  When the generated password changes, both the server and database pods roll out.
+  Offline renders generate a new password each time, which can trigger repeated restarts.
   For GitOps, set `postgresql.existingSecret` to a Secret with a URL-safe `password` key.
+  After rotating it in place, restart the database and then the server.
   Migrate overrides of `POSTGRES_PASSWORD` or `OPAL_PGSQL_PASSWORD` to that Secret first.
 - For a shared external backend set `server.broadcastPgsql: false` and provide
   `OPAL_BROADCAST_URI` through `server.secrets`. Setting `server.broadcastUri` also disables

@@ -21,6 +21,10 @@ spec:
       {{- include "opal.pgsqlSelectorLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- if not $pg.existingSecret }}
+      annotations:
+        checksum/pgsql-secret: {{ include "opal.postgresPassword" . | sha256sum | quote }}
+      {{- end }}
       labels:
         {{- include "opal.pgsqlLabels" . | nindent 8 }}
     spec:

@@ -16,10 +16,17 @@ spec:
       {{- include "opal.serverSelectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- if $hasSecret }}
+      {{- $managedPg := and (include "opal.usesPostgres" .)
+          (not (default dict .Values.postgresql).existingSecret) }}
+      {{- if or $managedPg $hasSecret }}
       annotations:
+        {{- if $managedPg }}
+        checksum/pgsql-secret: {{ include "opal.postgresPassword" . | sha256sum | quote }}
+        {{- end }}
+        {{- if $hasSecret }}
         {{- $secretPath := print $.Template.BasePath "/secret-envsecrets.yaml" }}
         checksum/env-secrets: {{ include $secretPath . | sha256sum | quote }}
+        {{- end }}
       {{- end }}
       labels:
         {{- include "opal.serverLabels" . | nindent 8 }}
@@ -165,7 +172,8 @@ spec:
             {{- $_ := set $env "OPAL_BROADCAST_URI" $uri }}
             {{- end }}
             {{- $extra := omit (default dict $server.extraEnv) "OPAL_BROADCAST_URI" }}
-            {{- include "opal.env" (dict "defaults" $env "extra" $extra) | nindent 12 }}
+            {{- $settings := dict "role" "server" "defaults" $env "extra" $extra }}
+            {{- include "opal.env" $settings | nindent 12 }}
           {{- if or .Values.server.secrets $hasSecret }}
           envFrom:
           {{- range $name := .Values.server.secrets }}

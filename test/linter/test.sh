@@ -18,8 +18,10 @@ render() {
       if .kind == "Secret" then
         (if .data then .data |= map_values("<redacted>") else . end) |
         if .stringData then .stringData |= map_values("<redacted>") else . end
-      elif .spec.template.metadata.annotations["checksum/env-secrets"] then
-        .spec.template.metadata.annotations["checksum/env-secrets"] = "<checksum>"
+      elif .kind == "Deployment" and .spec.template.metadata.annotations then
+        .spec.template.metadata.annotations |= with_entries(
+          if (.key | startswith("checksum/")) then .value = "<checksum>" else . end
+        )
       else . end
     else error("Expected a Deployment") end
   ' | yq -p=json -o=yaml >"$work/rendered/$name.yaml"

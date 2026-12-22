@@ -99,7 +99,8 @@ spec:
           {{- end }}
           {{- end }}
           env:
-            {{- include "opal.env" (dict "defaults" $env "extra" $extra) | nindent 12 }}
+            {{- $settings := dict "role" "client" "defaults" $env "extra" $extra }}
+            {{- include "opal.env" $settings | nindent 12 }}
           {{- if .Values.client.secrets }}
           envFrom:
           {{- range $name := .Values.client.secrets }}

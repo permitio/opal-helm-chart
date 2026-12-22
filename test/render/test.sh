@@ -39,6 +39,43 @@ reject() {
   fi
 }
 
+# A render must select one password for both pod templates, including offline upgrades.
+check_rotation() {
+  local rendered expected actual
+  rendered=$(helm template demo . --skip-tests "$@" | yq -o=json -I=0 '.')
+  expected=$(jq -erj 'select(.kind == "Secret").data.password' <<<"$rendered" |
+    sha256sum | cut -d ' ' -f1)
+  actual=$(jq -rs '
+    map(select(.kind == "Deployment" and .metadata.labels["opal.ac/role"] != "client")
+      | .spec.template.metadata.annotations["checksum/pgsql-secret"]) | join(" ")
+  ' <<<"$rendered")
+  if [[ $actual != "$expected $expected" ]]; then
+    echo "Expected both pod templates to track the generated PostgreSQL Secret" >&2
+    exit 1
+  fi
+}
+check_rotation
+check_rotation --is-upgrade
+
+for role in client server; do
+  for key in OPAL_AUTH_PRIVATE_KEY OPAL_AUTH_PRIVATE_KEY_PASSPHRASE OPAL_AUTH_MASTER_TOKEN \
+    OPAL_CLIENT_TOKEN OPAL_POLICY_REPO_SSH_KEY OPAL_POLICY_REPO_WEBHOOK_SECRET \
+    OPAL_POLICY_STORE_AUTH_TOKEN OPAL_POLICY_BUNDLE_SERVER_TOKEN OPAL_SCOPES_SECRETS_KEY \
+    OPAL_SCOPES_SECRETS_OLD_KEYS OPAL_SCOPES_MISSING_SCOPE_WEBHOOK_TOKEN; do
+    reject "$role.secrets" --set-string "$role.extraEnv.$key=ignored"
+  done
+done
+
+reject "Do not pass OPAL credentials" --set-string postgresql.extraEnv.OPAL_CLIENT_TOKEN=ignored
+reject "server.secrets" --set-string server.extraEnv.opal_auth_private_key=ignored
+
+check "externally supplied auth and database credentials" '
+  (resources("Secret") | length == 0) and
+  (resources("Deployment") | all(.spec.template.metadata.annotations["checksum/pgsql-secret"]
+    == null and .spec.template.spec.containers[0].envFrom == null))
+' --set-json 'server.secrets=[]' --set-json 'client.secrets=[]' \
+  --set postgresql.existingSecret=existing
+
 # shellcheck disable=SC2016 # Kubernetes expands the password reference at pod startup.
 check "default workload identities and PostgreSQL credentials" '
   (resources("Deployment") | length == 3 and
