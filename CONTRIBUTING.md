@@ -40,6 +40,14 @@ test/e2e/test.sh
 k3d cluster delete opal
 ```
 
+To test an upgrade, use a fresh disposable cluster and replace the deploy command above with
+`test/e2e/deploy.sh upgrade`. The test needs an unused `opal` namespace. It verifies the
+published 0.0.30 archive checksum, installs that version, checks policy data and upgrades the
+same release in place. It also checks that the Deployments and Services retain their identities
+and that the generated database password survives the client rollout. Run `test/e2e/test.sh`
+after either scenario. For an existing deployment, follow the
+[migration guide](docs/migration-0.1.0.md).
+
 The test creates temporary authentication Secrets in the cluster, checks rejection of missing and
 invalid credentials and verifies a signed client request. It seeds an in-cluster Git repository and
 checks an OPA decision before and after a change. Keep `e2e` disabled in normal installations.

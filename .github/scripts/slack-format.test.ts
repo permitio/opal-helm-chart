@@ -62,7 +62,10 @@ test("messages are readable, bounded, inert, and distinguish an incomplete scan 
   assert.match(cases.get("security--notice")?.text ?? "", /Security notice/);
   assert.match(cases.get("security--verified")?.text ?? "", /Security alert/);
   assert.match(JSON.stringify(cases.get("security--mixed")), /CVE-TEST-22/);
-  assert.match(JSON.stringify(cases.get("release--success")), /releases\/tag\/1.2.3/);
+  const release = JSON.stringify(cases.get("release--success"));
+  assert.match(release, /releases\/tag\/1\.2\.3/);
+  assert.match(release, /blob\/1\.2\.3\/README\.md#install-a-published-version/);
+  assert.doesNotMatch(release, /helm upgrade/);
   assert.match(cases.get("release--failure")?.text ?? "", /incomplete/);
 });
 

@@ -13,13 +13,14 @@ cd "$out"
 
 # Inventory the chart as rendered from the exact bytes users will download.
 digest=$(sha256sum "$archive" | cut -d' ' -f1)
+serial=$(python3 -c 'from uuid import uuid4; print(uuid4().urn)')
 helm template opal "$archive" |
   yq -Nr '.. | select(tag == "!!map" and has("image")) | .image' |
-  jq -Rse --arg version "$version" --arg digest "$digest" '
+  jq -Rse --arg version "$version" --arg digest "$digest" --arg serial "$serial" '
     split("\n") | map(select(length > 0)) | unique |
     if length == 0 then error("No container images in packaged chart") else . end |
     {
-      bomFormat: "CycloneDX", specVersion: "1.6", version: 1,
+      bomFormat: "CycloneDX", specVersion: "1.6", serialNumber: $serial, version: 1,
       metadata: {
         component: {
           type: "application", name: "opal", version: $version,

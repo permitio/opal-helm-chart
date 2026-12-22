@@ -148,16 +148,22 @@ jobs:
     timeout-minutes: 18
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [install, upgrade]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: .github/scripts/ci-tools.sh helm3 k3d
       - name: Test policy updates in a disposable cluster
+        env:
+          SCENARIO: ${{ matrix.scenario }}
         run: |
           trap 'k3d cluster delete opal' EXIT
           k3d cluster create --config test/e2e/k3d.yaml --timeout 3m
-          test/e2e/deploy.sh
+          test/e2e/deploy.sh "$SCENARIO"
           test/e2e/test.sh
 
   ci:
