@@ -52,7 +52,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: "npm"
-    directory: "/.github/scripts"
+    directory: "/"
     schedule:
       interval: weekly
       day: monday

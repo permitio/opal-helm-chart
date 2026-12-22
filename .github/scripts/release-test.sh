@@ -42,6 +42,7 @@ mkdir -p "$work/source/test/e2e"
 cp test/e2e/{data.json,rbac.rego,upd.sh} "$work/source/test/e2e/"
 (
   cd "$work/source"
+  touch package.json pnpm-lock.yaml pnpm-workspace.yaml
   touch values.local.yaml values-dev.yaml values-private.yaml client.pem tls.key \
     client.p12 config.kubeconfig kubeconfig .env .env.local
   helm package . --version 1.0.0 --destination "$work"

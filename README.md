@@ -183,6 +183,10 @@ extraObjects:
 - The built-in PostgreSQL 19 instance uses an ephemeral volume and runs as UID 70 by default.
   The PostgreSQL and Helm test images are pinned by digest at `cgr.dev`. Allow pulls from that
   registry or use an approved mirror for PostgreSQL. Check the UID before overriding its image.
+  Remove legacy `image.pgsql` overrides to use the pinned image. A tag alone, such as
+  `alpine`, would now select a nonexistent Chainguard tag. For a custom image, specify
+  its registry, repository and digest together. On OpenShift, verify the container runtime
+  provides a passwd entry for the assigned UID, or use an external broadcast backend.
   Helm generates a password on install and reuses the owned Secret on upgrade.
   Offline renders cannot look up that Secret.
   For GitOps, set `postgresql.existingSecret` to a Secret with a URL-safe `password` key.

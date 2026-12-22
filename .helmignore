@@ -32,6 +32,9 @@ values-lint.yaml
 node_modules
 README.adoc
 package-lock.json
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
 *.puml
 .editorconfig
 .dockerignore
