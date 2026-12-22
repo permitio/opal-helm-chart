@@ -200,4 +200,22 @@ reject "pathType" --set 'client.ingress.hosts[0].host=client.example.org' \
 reject "extraObjects" --set 'extraObjects[0].kind=ConfigMap'
 reject "extraObjects" --set 'extraObjects[0]=invalid'
 reject "postgresql.existingSecret" --set postgresql.extraEnv.POSTGRES_PASSWORD=ignored
+check "server data sources via environment keep client updates enabled" '
+  (variable("server"; "OPAL_DATA_CONFIG_SOURCES").value | fromjson | has("external_source_url"))
+  and (env("client") | all(.name != "OPAL_DATA_UPDATER_ENABLED"))
+' --set server.dataConfigSources.config=null \
+  --set-literal 'server.extraEnv.OPAL_DATA_CONFIG_SOURCES={"external_source_url":"https://example.org"}'
+
+check "explicit client override for opaque Secret data sources" '
+  variable("client"; "OPAL_DATA_UPDATER_ENABLED").value == "True"
+' --set server.dataConfigSources.config=null --set 'server.secrets[0]=sources' \
+  --set-string client.extraEnv.OPAL_DATA_UPDATER_ENABLED=True
+
+check "custom image tags only receive an explicitly requested digest" '
+  (pod("server").containers[0].image == "docker.io/permitio/opal-server:custom") and
+  (pod("client").containers[0].image | endswith(":custom@sha256:" + ("a" * 64)))
+' --set image.server.tag=custom,image.client.tag=custom \
+  --set "image.client.digest=sha256:$(printf 'a%.0s' {1..64})"
+reject "sha256" --set image.client.digest=sha256:short
+
 echo "All chart render checks passed"

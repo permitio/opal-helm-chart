@@ -83,7 +83,8 @@ spec:
           {{- $url := printf "http://%s:%v" (include "opal.serverName" .) .Values.server.port }}
           {{- $_ := set $env "OPAL_SERVER_URL" $url }}
           {{- $sources := .Values.server.dataConfigSources }}
-          {{- $hasData := or $sources.external_source_url (default dict $sources.config).entries }}
+          {{- $hasData := or $sources.external_source_url (default dict $sources.config).entries
+              (default dict .Values.server.extraEnv).OPAL_DATA_CONFIG_SOURCES }}
           {{- if and (not $hasData) (not (hasKey $extra "OPAL_SERVER_URL")) }}
           {{- $_ := set $env "OPAL_DATA_UPDATER_ENABLED" "False" }}
           {{- end }}

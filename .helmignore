@@ -61,3 +61,15 @@ test/render/
 test/e2e/k3d.yaml
 test/e2e/deploy.sh
 test/e2e/test.sh
+
+# Private files that may exist alongside the source chart.
+*.local.yaml
+values-private.yaml
+values-dev.yaml
+*.pem
+*.p12
+*.key
+*.kubeconfig
+kubeconfig
+reports/
+.venv/

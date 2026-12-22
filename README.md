@@ -69,6 +69,10 @@ OPAL Server 0.9.9 then watches **master**. Set the branch explicitly when your r
 | `server.securityContext`, `client.securityContext` | Set pod security options. Use `containerSecurityContext` for the container. Explicit settings take precedence over OpenShift defaults. |
 | `image.server`, `image.client`, `image.pgsql` | Override the registry, repository, tag or SHA-256 digest. A custom tag or repository needs its own digest to stay pinned. |
 
+If a server Secret supplies `OPAL_DATA_CONFIG_SOURCES`, set
+`client.extraEnv.OPAL_DATA_UPDATER_ENABLED: "True"` explicitly. Helm cannot inspect the source
+configuration inside that Secret during an offline render.
+
 ### Connect a client to another server
 
 ```yaml

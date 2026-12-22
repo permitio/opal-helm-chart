@@ -34,6 +34,20 @@ scripts=$PWD/.github/scripts
 
 pages=$work/pages
 build=$work/build
+# A developer's private values and credentials must stay out of local archives.
+mkdir "$work/source"
+cp -R Chart.yaml README.md LICENSE values.yaml values.schema.json templates .helmignore \
+  "$work/source/"
+mkdir -p "$work/source/test/e2e"
+cp test/e2e/{data.json,rbac.rego,upd.sh} "$work/source/test/e2e/"
+(
+  cd "$work/source"
+  touch values.local.yaml values-dev.yaml values-private.yaml client.pem tls.key \
+    client.p12 config.kubeconfig kubeconfig .env .env.local
+  helm package . --version 1.0.0 --destination "$work"
+  "$scripts/check-chart-contents.sh" "$work/opal-1.0.0.tgz"
+)
+
 "$scripts/release-package.sh" 1.0.0 "$pages"
 helm repo index "$pages"
 "$scripts/release-package.sh" 2.0.0 "$build"

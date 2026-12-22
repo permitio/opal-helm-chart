@@ -45,6 +45,7 @@ server:
     #     dst_path: "/static"
 
     # Option #4 - Set OPAL_DATA_CONFIG_SOURCES via extraEnv or secrets instead.
+    # If a Secret supplies the sources, set client.extraEnv.OPAL_DATA_UPDATER_ENABLED to "True".
     # config: null
 
   broadcastUri: null
