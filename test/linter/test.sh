@@ -10,12 +10,17 @@ render() {
   shift
   helm lint . --strict "$@"
   helm template opal . "$@" >"$work/render.yaml"
-  # Keep all fields except the generated password. Canonicalize map and document order
-  # so Helm 3 and 4 produce comparable results.
+  # Keep the Secret keys and checksum annotations but never store credential material.
+  # Normalize map and document order across Helm versions.
   yq -o=json '.' "$work/render.yaml" | jq -esS '
     if any(.[]; .kind == "Deployment") then
       sort_by(.kind, .metadata.name)[] |
-      if .kind == "Secret" and .data.password then .data.password = "<generated>" else . end
+      if .kind == "Secret" then
+        (if .data then .data |= map_values("<redacted>") else . end) |
+        if .stringData then .stringData |= map_values("<redacted>") else . end
+      elif .spec.template.metadata.annotations["checksum/env-secrets"] then
+        .spec.template.metadata.annotations["checksum/env-secrets"] = "<checksum>"
+      else . end
     else error("Expected a Deployment") end
   ' | yq -p=json -o=yaml >"$work/rendered/$name.yaml"
   test -s "$work/rendered/$name.yaml"
