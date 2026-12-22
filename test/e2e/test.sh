@@ -1,32 +1,26 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
+export MSYS_NO_PATHCONV=1
 
-set -x
-set -e
+helm test -n opal --logs --timeout 3m myopal
 
-helm test -n opal --logs myopal
+# Query the same OPA instance before and after a commit to the local policy repository.
+kubectl -n opal port-forward service/myopal-opal-client 18181:8181 &
+forward=$!
+trap 'kill "$forward" 2>/dev/null || true' EXIT
 
-DATA_URL="http://myopal-opal-client:8181/v1/data"
+await_policy() {
+  local predicate=$1 deadline=$((SECONDS + 120))
+  until curl --silent --show-error --fail --max-time 5 http://127.0.0.1:18181/v1/data |
+    jq -e "$predicate" >/dev/null; do
+    if ((SECONDS >= deadline)) || ! kill -0 "$forward"; then
+      echo "OPA did not satisfy $predicate" >&2
+      return 1
+    fi
+    sleep 2
+  done
+}
 
-# Check that users data is present initially
-RESULT=$(kubectl run -n opal curl-test --image=curlimages/curl:latest --rm -i --restart=Never -- curl -s ${DATA_URL}/users 2>&1 | grep -v "pod.*deleted")
-echo "Initial users: $RESULT"
-echo "$RESULT" | grep -q '"result"'
-
-# Run the update script
-if [ -z $MSYSTEM ]; then
-  kubectl exec -n opal service/myopal-opal-server -- /opt/e2e/policy-repo-data/upd.sh
-else
-  kubectl exec -n opal service/myopal-opal-server -- //opt/e2e/policy-repo-data/upd.sh
-fi
-
-sleep 7
-
-# Check that users data is empty after update (OPA returns {} when data is empty)
-RESULT=$(kubectl run -n opal curl-test --image=curlimages/curl:latest --rm -i --restart=Never -- curl -s ${DATA_URL}/users 2>&1 | grep -v "pod.*deleted")
-echo "After update users: $RESULT"
-[ "$RESULT" == '{}' ]
-
-# Check that losers data is present
-RESULT=$(kubectl run -n opal curl-test --image=curlimages/curl:latest --rm -i --restart=Never -- curl -s ${DATA_URL}/losers 2>&1 | grep -v "pod.*deleted")
-echo "Losers data: $RESULT"
-echo "$RESULT" | grep -q '"result"'
+await_policy '(.result.users | length) == 3 and (.result | has("losers") | not)'
+kubectl exec -n opal service/myopal-opal-server -- /opt/e2e/policy-repo-data/upd.sh
+await_policy '(.result.losers | length) == 3 and (.result | has("users") | not)'

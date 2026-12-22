@@ -1,20 +1,14 @@
-apiVersion: k3d.io/v1alpha4
+apiVersion: k3d.io/v1alpha5
 kind: Simple
 metadata:
-  name: k3d
-image: rancher/k3s:v1.28.8-k3s1
+  name: opal
+image: rancher/k3s:v1.37.3-k3s1@sha256:80bfd663457d6bab8f12c97a6023bd681ceca2a3e9de8279e995665a33a2b956
 options:
   k3d:
     wait: true
     disableLoadbalancer: true
   k3s:
     extraArgs:
-      - arg: --disable=metrics-server
-        nodeFilters:
-          - server:*
-      - arg: --disable=servicelb
-        nodeFilters:
-          - server:*
-      - arg: --disable=traefik
+      - arg: --disable=metrics-server,servicelb,traefik
         nodeFilters:
           - server:*
