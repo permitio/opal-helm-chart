@@ -27,7 +27,23 @@ scan() {
     echo "Scanning $name ($image)"
     trivy image --image-src remote --scanners vuln --ignore-unfixed \
       --severity HIGH,CRITICAL --format json --output "$report" "$image"
-    jq -e '.Results | type == "array" and length > 0' "$report" >/dev/null
+    # A missing result, mismatched artifact or partial finding cannot certify an image.
+    jq -es --arg image "$image" '
+      def text: type == "string" and length > 0;
+      length == 1 and (.[0] |
+        .ArtifactType == "container_image" and .ArtifactName == $image and
+        (.Results | type == "array" and length > 0) and
+        all(.Results[];
+          (.Target | text) and
+          (.Vulnerabilities == null or (.Vulnerabilities | type == "array")) and
+          all(.Vulnerabilities[]?;
+              (.PkgName | text) and (.VulnerabilityID | text) and
+              (.InstalledVersion | text) and (.FixedVersion | text) and
+              (.Severity == "HIGH" or .Severity == "CRITICAL"))))
+    ' "$report" >/dev/null || {
+      echo "Incomplete or mismatched Trivy report for $name" >&2
+      exit 2
+    }
     jq -r --arg name "$name" '
       .Results[].Vulnerabilities[]? |
       [$name, .PkgName, .VulnerabilityID, .Severity] | @tsv
@@ -37,17 +53,19 @@ scan() {
   LC_ALL=C sort -u "$dir/findings.tsv" >"$dir/unique.tsv"
 }
 
-if [[ -n ${SCAN_REPORT_DIR:-} ]]; then
-  scan "${1:-.}" "$SCAN_REPORT_DIR"
+chart=${1:-.}
+# Only source checkouts use comparison or reporting mode. Check every finding in archives.
+if [[ -d $chart && -n ${SCAN_REPORT_DIR:-} ]]; then
+  scan "$chart" "$SCAN_REPORT_DIR"
   exit 0
 fi
 
 # Compare the actual PR and base renders with the same vulnerability database.
 # Tag builds have no baseline and must pass the full gate.
-scan "${1:-.}" "$tmp/head"
+scan "$chart" "$tmp/head"
 mkdir -p "$tmp/base"
 touch "$tmp/base/unique.tsv"
-if [[ -n ${SCAN_BASE_SHA:-} ]]; then
+if [[ -d $chart && -n ${SCAN_BASE_SHA:-} ]]; then
   [[ $SCAN_BASE_SHA =~ ^[a-f0-9]{40}$ ]]
   mkdir "$tmp/chart"
   git archive --format=tar "$SCAN_BASE_SHA" | tar -xf - -C "$tmp/chart"

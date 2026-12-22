@@ -9,15 +9,23 @@ cat >"$tmp/trivy" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 while [[ "$1" != --output ]]; do shift; done
+image=${!#}
 case "$TEST_RESULT" in
   error) exit 1 ;;
-  malformed) echo '{' ;;
-  high)
-    echo '{"Results":[{"Vulnerabilities":[{"PkgName":"pkg","VulnerabilityID":"example",
-      "Severity":"HIGH","FixedVersion":"2"}]}]}'
-    ;;
-  clean) echo '{"Results":[{}]}' ;;
+  malformed) echo '{'; exit 0 ;;
+  incomplete) echo '{"Results":[{}]}'; exit 0 ;;
+  wrong-image) image='other:1.0.0' ;;
+  high | clean | missing-id) ;;
+  *) exit 2 ;;
 esac >"$2"
+jq -n --arg image "$image" --arg result "$TEST_RESULT" '
+  {ArtifactType:"container_image", ArtifactName:$image, Results:[{
+    Target:"alpine", Vulnerabilities: (if $result=="clean" or $result=="wrong-image"
+      then [] else [{PkgName:"pkg", VulnerabilityID:"example", InstalledVersion:"1",
+                      Severity:"HIGH", FixedVersion:"2"}] end)
+  }]}
+  | if $result=="missing-id" then del(.Results[0].Vulnerabilities[0].VulnerabilityID) else . end
+' >"$2"
 STUB
 chmod +x "$tmp/trivy"
 expect() {
@@ -34,9 +42,16 @@ export GITHUB_STEP_SUMMARY="$tmp/summary"
 expect clean 0
 expect high 1
 expect malformed 2
+expect incomplete 2
+expect wrong-image 2
+expect missing-id 2
 expect error 2
 SCAN_BASE_SHA=$(git rev-parse HEAD) expect high 0
 SCAN_REPORT_DIR="$tmp/reports" expect high 0
 test -s "$tmp/reports/image-4.json"
+helm package . --destination "$tmp" >/dev/null
+# A packaged chart must never inherit PR or weekly reporting behavior.
+SCAN_BASE_SHA=$(git rev-parse HEAD) expect high 1 "$tmp/opal-0.0.0.tgz"
+SCAN_REPORT_DIR="$tmp/reports" expect high 1 "$tmp/opal-0.0.0.tgz"
 cp Chart.yaml "$tmp/"
 expect clean 2 "$tmp"
