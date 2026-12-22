@@ -5,6 +5,11 @@ set -euo pipefail
 tmp=$(mktemp -d)
 trap 'find "$tmp" -delete' EXIT
 export PATH="$tmp:$PATH"
+cat >"$tmp/date" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "${TEST_DAY:-2027-02-05}"
+STUB
 cat >"$tmp/trivy" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -15,6 +20,42 @@ case "$TEST_RESULT" in
   malformed) echo '{'; exit 0 ;;
   incomplete) echo '{"Results":[{}]}'; exit 0 ;;
   wrong-image) image='other:1.0.0' ;;
+  pip*)
+    if [[ $image == docker.io/permitio/opal-* ]]; then
+      jq -n --arg image "$image" --arg result "$TEST_RESULT" '
+        "pkg:pypi/setuptools@70.3.0" as $ref |
+        {BOMRef:$ref, PURL:$ref} as $identifier |
+        {Digest:("sha256:" + ("a" * 64))} as $layer |
+        def dist($name; $version):
+          {Name:$name, Version:$version, Layer:$layer,
+           FilePath:("opt/venv/lib/python3.14/site-packages/" +
+                     $name + "-" + $version + ".dist-info/METADATA")};
+        {ArtifactType:"container_image", ArtifactName:$image, Results:[{
+          Target:"Python", Type:"python-pkg", Class:"lang-pkgs",
+          Packages:[dist("pip";"26.3.1"), dist("setuptools";"84.2.1"),
+            {Name:"setuptools", Version:"70.3.0", Identifier:$identifier, Layer:$layer}],
+          Vulnerabilities:[{
+            PkgName:"setuptools", PkgID:"setuptools@70.3.0", PkgIdentifier:$identifier,
+            InstalledVersion:"70.3.0", FixedVersion:"78.1.1", Layer:$layer, DataSource:{ID:"ghsa"},
+            VulnerabilityID:"CVE-2025-47273", Severity:"HIGH"
+          }]
+        }]}
+        | .Results[0] |= (
+          if $result=="pip-installed" then .Packages[2].FilePath="real/METADATA"
+          elif $result=="pip-missing" then del(.Packages)
+          elif $result=="pip-layer" then del(.Packages[0].Layer)
+          elif $result=="pip-other" then .Vulnerabilities[0].VulnerabilityID="other"
+          elif $result=="pip-version" then .Vulnerabilities[0].InstalledVersion="70.3.1"
+          elif $result=="pip-critical" then .Vulnerabilities[0].Severity="CRITICAL"
+          elif $result=="pip-duplicate" then .Vulnerabilities += .Vulnerabilities
+          elif $result=="pip-extra" then
+            .Vulnerabilities += [(.Vulnerabilities[0] | .VulnerabilityID="extra")]
+          else . end)
+      '
+      exit 0
+    fi
+    TEST_RESULT=clean
+    ;;
   high | clean | missing-id) ;;
   *) exit 2 ;;
 esac >"$2"
@@ -27,7 +68,7 @@ jq -n --arg image "$image" --arg result "$TEST_RESULT" '
   | if $result=="missing-id" then del(.Results[0].Vulnerabilities[0].VulnerabilityID) else . end
 ' >"$2"
 STUB
-chmod +x "$tmp/trivy"
+chmod +x "$tmp/trivy" "$tmp/date"
 expect() {
   local result=0
   TEST_RESULT=$1 .github/scripts/ci-scan.sh "${3:-.}" >"$tmp/log" 2>&1 || result=$?
@@ -37,7 +78,7 @@ expect() {
     exit 1
   fi
 }
-unset SCAN_BASE_SHA SCAN_REPORT_DIR
+unset SCAN_BASE_SHA SCAN_REPORT_DIR TEST_DAY GITHUB_OUTPUT
 export GITHUB_STEP_SUMMARY="$tmp/summary"
 expect clean 0
 expect high 1
@@ -46,12 +87,29 @@ expect incomplete 2
 expect wrong-image 2
 expect missing-id 2
 expect error 2
-SCAN_BASE_SHA=$(git rev-parse HEAD) expect high 0
+SCAN_BASE_SHA=$(git rev-parse HEAD) expect high 1
 SCAN_REPORT_DIR="$tmp/reports" expect high 0
 test -s "$tmp/reports/image-4.json"
 helm package . --destination "$tmp" >/dev/null
 # A packaged chart must never inherit PR or weekly reporting behavior.
 SCAN_BASE_SHA=$(git rev-parse HEAD) expect high 1 "$tmp/opal-0.0.0.tgz"
 SCAN_REPORT_DIR="$tmp/reports" expect high 1 "$tmp/opal-0.0.0.tgz"
+expect pip 0 "$tmp/opal-0.0.0.tgz"
+test "$(grep -c 'CVE-2025-47273.*accepted' "$tmp/log")" -eq 2
+TEST_DAY=2027-02-06 expect pip 1 "$tmp/opal-0.0.0.tgz"
+TEST_DAY=2027-02-07 expect pip 1
+for change in installed missing layer other version critical duplicate extra; do
+  expect "pip-$change" 1
+done
+SCAN_REPORT_DIR="$tmp/reports" GITHUB_OUTPUT="$tmp/output" expect pip 0
+grep -qx 'pip_accepted=opal-client,opal-server' "$tmp/output"
+grep -qx 'pip_expires=2027-02-06' "$tmp/output"
+jq -e '.Results[0].Vulnerabilities[0].VulnerabilityID=="CVE-2025-47273"' \
+  "$tmp/reports/image-2.json" >/dev/null
+tar -xzf "$tmp/opal-0.0.0.tgz" -C "$tmp"
+sed -i.bak 's/sha256:7d3f9db9/sha256:12345678/' "$tmp/opal/templates/_utils.tpl"
+expect pip 1 "$tmp/opal"
+grep -q 'opal-client.*blocking' "$tmp/log"
+grep -q 'opal-server.*accepted' "$tmp/log"
 cp Chart.yaml "$tmp/"
 expect clean 2 "$tmp"

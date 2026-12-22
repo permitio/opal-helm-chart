@@ -162,8 +162,44 @@ function imageLine(item: ImageVulnerability): string {
   );
 }
 
+function pipReview(env: Env, findings: ImageVulnerability[], now: number) {
+  const expires = env["PIP_EXPIRES"];
+  if (!expires) return null;
+  const days = Math.ceil((Date.parse(expires + "T00:00:00Z") - now) / 86_400_000);
+  const both = env["PIP_ACCEPTED"] === "opal-client,opal-server";
+  const active = days > 0 && both;
+  const onlyReviewed =
+    active &&
+    findings.length === 2 &&
+    findings.every(
+      (item) =>
+        item.id === "CVE-2025-47273" &&
+        item.package === "setuptools" &&
+        item.installed === "70.3.0" &&
+        item.severity === "HIGH",
+    );
+  const state =
+    !Number.isFinite(days) || days <= 0
+      ? "Expired"
+      : !both
+        ? "Stale match"
+        : days <= 30
+          ? "Expires soon"
+          : "Active";
+  const warning = active && days > 30 ? "" : ":warning: ";
+  const text =
+    `${warning}*PER-22014 · ${state}* · pip SBOM false positives for CVE-2025-47273\n` +
+    `Matched images: ${escapeMrkdwn(env["PIP_ACCEPTED"] || "none")}. ` +
+    `Cutoff: ${escapeMrkdwn(expires)} at 00:00 UTC.`;
+  return { text, onlyReviewed };
+}
+
 /** Report only counts and advisory metadata. Secret values never enter the notifier. */
-export function buildWeeklyMessage(env: Env, reports: ImageReport[]): SlackPayload | null {
+export function buildWeeklyMessage(
+  env: Env,
+  reports: ImageReport[],
+  now = Date.now(),
+): SlackPayload | null {
   const context = runContext(env);
   const scan = jobResult(env, "SCAN_RESULT");
   const download = jobResult(env, "DOWNLOAD_RESULT");
@@ -184,8 +220,12 @@ export function buildWeeklyMessage(env: Env, reports: ImageReport[]): SlackPaylo
     verified === null ||
     open === null ||
     (open > 0 && age === null);
-  if (!incomplete && !findings.length && !leaks && !verified) return null;
-  const alert = incomplete || verified || findings.some((item) => isSevere(item.severity));
+  const review = pipReview(env, findings, now);
+  if (!review && !incomplete && !findings.length && !leaks && !verified) return null;
+  const alert =
+    incomplete ||
+    verified ||
+    (review ? !review.onlyReviewed : findings.some((item) => isSevere(item.severity)));
   const title = alert ? ":rotating_light: Security alert" : ":information_source: Security notice";
   const failed = !read.length && leaks === null && verified === null;
   const summary = failed ? "Weekly scan failed" : "Weekly security scan";
@@ -215,6 +255,7 @@ export function buildWeeklyMessage(env: Env, reports: ImageReport[]): SlackPaylo
     alert ? header(`${title} · ${summary} · ${context.repo}`) : section(text),
     { type: "section", fields: fields.map((value) => ({ type: "mrkdwn", text: value })) },
   ];
+  if (review) blocks.push(section(review.text));
   if (failed) blocks.push(section("Trivy, Gitleaks and TruffleHog returned no usable results."));
   if (findings.length)
     blocks.push(section(`*Image advisories*\n${fitLines(findings.map(imageLine), 10)}`));

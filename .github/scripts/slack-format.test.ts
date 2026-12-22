@@ -95,3 +95,52 @@ test("invalid reports and absent counts cannot produce a quiet run", async () =>
     );
   }
 });
+
+test("weekly reports retain pip findings and flag approaching, expired or stale reviews", () => {
+  const env = {
+    ...RUNNER_ENV,
+    SCAN_RESULT: "success",
+    DOWNLOAD_RESULT: "success",
+    HISTORY_RESULT: "success",
+    GITLEAKS_COUNT: "0",
+    VERIFIED_COUNT: "0",
+    QUEUE_COUNT: "0",
+    PIP_EXPIRES: "2027-02-06",
+    PIP_ACCEPTED: "opal-client,opal-server",
+  };
+  const clean = parseImageReport({ ArtifactName: "x", Results: [{ Target: "alpine" }] });
+  const report = (name: string, id = "CVE-2025-47273") =>
+    parseImageReport({
+      ArtifactName: name,
+      Results: [
+        {
+          Target: "Python",
+          Vulnerabilities: [
+            {
+              VulnerabilityID: id,
+              Severity: "HIGH",
+              PkgName: "setuptools",
+              InstalledVersion: "70.3.0",
+              FixedVersion: "78.1.1",
+            },
+          ],
+        },
+      ],
+    });
+  const reports = [clean, report("opal-client"), report("opal-server"), clean];
+  const now = Date.parse("2026-12-22");
+  const normal = buildWeeklyMessage(env, reports, now);
+  assert.match(normal?.text ?? "", /Security notice/);
+  assert.match(
+    JSON.stringify(normal),
+    /PER-22014.*Active.*2027-02-06.*Image advisories.*CVE-2025-47273/,
+  );
+  const near = buildWeeklyMessage(env, reports, Date.parse("2027-01-07"));
+  assert.match(JSON.stringify(near), /warning:.*Expires soon/);
+  const expired = buildWeeklyMessage(env, reports, Date.parse("2027-02-06"));
+  assert.match(JSON.stringify(expired), /Security alert.*Expired/);
+  const stale = buildWeeklyMessage({ ...env, PIP_ACCEPTED: "" }, [clean, clean, clean, clean], now);
+  assert.match(JSON.stringify(stale), /Security alert.*Stale match/);
+  const more = buildWeeklyMessage(env, [...reports.slice(0, 3), report("x", "other")], now);
+  assert.match(more?.text ?? "", /Security alert/);
+});
