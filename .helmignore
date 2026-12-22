@@ -3,7 +3,7 @@
 # negation (prefixed with !). Only one pattern per line.
 .DS_Store
 # Common VCS dirs
-.git/
+.git
 .gitignore
 .bzr/
 .bzrignore
@@ -21,15 +21,12 @@
 .idea/
 *.tmproj
 .vscode/
-
 venv
 *.tgz
 .github
 *.py
 *.adoc
 *.txt
-.release-it.json
-*.adoc
 skaffold.yaml
 values-lint.yaml
 node_modules
@@ -40,3 +37,27 @@ package-lock.json
 .dockerignore
 cmak2zk/
 
+# Developer tooling and repository documentation
+.helmignore
+.env
+.env.*
+AGENTS.md
+CONTRIBUTING.md
+SECURITY.md
+CODE_OF_CONDUCT.md
+CHANGELOG.md
+.pre-commit-config.yaml
+.typos.toml
+.gitleaks.toml
+.tool-versions
+.yamllint.yaml
+.trivyignore.yaml
+.zizmor.yml
+Makefile
+
+# templates/cm.yaml reads test/e2e/{data.json,rbac.rego,upd.sh}.
+test/linter/
+test/render/
+test/e2e/k3d.yaml
+test/e2e/deploy.sh
+test/e2e/test.sh
