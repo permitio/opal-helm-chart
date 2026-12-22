@@ -15,10 +15,11 @@ image:
   server:
     registry: docker.io
     repository: permitio/opal-server
+  # PostgreSQL 19. The public image is pinned by manifest digest in templates/_utils.tpl.
   pgsql:
-    registry: docker.io
-    repository: postgres
-    tag: 18-alpine
+    registry: cgr.dev
+    repository: chainguard/postgres
+    tag: ""
 
 server:
   enabled: true
@@ -53,8 +54,8 @@ server:
   uvicornWorkers: 4
   replicas: 1
   extraEnv: {}
-  # Existing Secret names to import as environment variables.
-  secrets: []
+  # OPAL 0.10 requires credentials. Create this Secret before installing (see README).
+  secrets: [opal-server-auth]
   serviceAccount:
     create: false
     # An empty name selects the namespace default or a release-scoped name when creating.
@@ -83,8 +84,8 @@ client:
     hosts: []
     tls: []
   extraEnv: {}
-  # Existing Secret names to import as environment variables.
-  secrets: []
+  # OPAL 0.10 requires credentials. Create this Secret before installing (see README).
+  secrets: [opal-client-auth]
   serviceAccount:
     create: false
     # An empty name selects the namespace default or a release-scoped name when creating.

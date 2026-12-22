@@ -27,33 +27,38 @@
 
 {{/* Pin only known defaults. Never silently run the default image for a custom tag. */}}
 {{- define "opal.image" -}}
-{{- $registry := default "docker.io" .settings.registry -}}
+{{- $defaultRegistry := default "docker.io" .registry -}}
+{{- $registry := default $defaultRegistry .settings.registry -}}
 {{- $repo := default .repo .settings.repository -}}
 {{- $tag := default .tag .settings.tag -}}
 {{- $digest := default "" .settings.digest -}}
-{{- if and (not $digest) (eq $registry "docker.io") (eq $repo .repo) (eq $tag .pinTag) -}}
+{{- if and (not $digest) (eq $registry $defaultRegistry) (eq $repo .repo) (eq $tag .pinTag) -}}
 {{- $digest = .digest -}}
 {{- end -}}
-{{- printf "%s/%s:%s" $registry $repo $tag -}}
+{{- if not (or $tag $digest) -}}
+{{- fail "Set image.pgsql.tag or image.pgsql.digest for a custom PostgreSQL image" -}}
+{{- end -}}
+{{- printf "%s/%s" $registry $repo -}}
+{{- with $tag }}:{{ . }}{{ end -}}
 {{- with $digest }}@{{ . }}{{ end -}}
 {{- end -}}
 
 {{- define "opal.serverImage" -}}
 {{- include "opal.image" (dict "settings" .Values.image.server
-      "repo" "permitio/opal-server" "tag" .Chart.AppVersion "pinTag" "0.9.9"
-      "digest" "sha256:37b37f1d8862aab696105302293d0484aa14cd38038912893b483b2448ac0581") -}}
+      "repo" "permitio/opal-server" "tag" .Chart.AppVersion "pinTag" "0.10.0"
+      "digest" "sha256:277553622adf3c5667242d0bff4d0f2a5a3bbc4d7723dbae541538d78df1e7bb") -}}
 {{- end -}}
 
 {{- define "opal.clientImage" -}}
 {{- include "opal.image" (dict "settings" .Values.image.client
-      "repo" "permitio/opal-client" "tag" .Chart.AppVersion "pinTag" "0.9.9"
-      "digest" "sha256:7f24789d01134ee41a71e3289fe9d8dc3b901fed01977b3859321f80a4aa72e1") -}}
+      "repo" "permitio/opal-client" "tag" .Chart.AppVersion "pinTag" "0.10.0"
+      "digest" "sha256:7d3f9db964c65d2f98ee4c4feb4a4ccf71db053a57345273500ca0254fbaa90e") -}}
 {{- end -}}
 
 {{- define "opal.pgsqlImage" -}}
 {{- include "opal.image" (dict "settings" .Values.image.pgsql
-      "repo" "postgres" "tag" "18-alpine" "pinTag" "18-alpine"
-      "digest" "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5") -}}
+      "registry" "cgr.dev" "repo" "chainguard/postgres" "tag" "" "pinTag" ""
+      "digest" "sha256:13dc3a5799fa62fd6d173262285a15f01a7981a1a4813a31e1f19e1d5d589860") -}}
 {{- end -}}
 
 {{- define "opal.envSecretsName" -}}

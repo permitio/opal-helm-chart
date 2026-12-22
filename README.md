@@ -23,13 +23,37 @@ helm show values permitio/opal
 helm upgrade --install opal permitio/opal --namespace opal --create-namespace --wait
 ```
 
-To try the current source, run these commands from the repository root in a test cluster.
+## Install this checkout with authentication
+
+OPAL 0.10 requires keys. Use your secret manager to create two Kubernetes Secrets in the
+release namespace. The server signs client tokens. The client never needs the signing key.
+
+| Secret | Required entries |
+| --- | --- |
+| `opal-server-auth` | `OPAL_AUTH_PUBLIC_KEY`, `OPAL_AUTH_PRIVATE_KEY` and a random `OPAL_POLICY_REPO_WEBHOOK_SECRET` of at least 16 characters, even for polling |
+| `opal-client-auth` | The same `OPAL_AUTH_PUBLIC_KEY` and an unexpired `OPAL_CLIENT_TOKEN` with type `client` |
+
+Use the default OpenSSH format for the public key, or include `OPAL_AUTH_PUBLIC_KEY_FORMAT=pem`
+in both Secrets for PEM. The private key uses PEM. Replace line breaks in PEM values with
+underscores. For an encrypted key, add `OPAL_AUTH_PRIVATE_KEY_PASSPHRASE` to the server Secret.
+If you issue tokens using the server's `/token` endpoint, configure `OPAL_AUTH_MASTER_TOKEN`
+only on the server. See [OPAL's upgrade guide](https://docs.opal.ac/release-updates#before-you-upgrade).
+
+If you already have one environment file per component, keep them outside the checkout with
+restricted permissions. Run the following from the repository root in a new namespace.
 
 ```sh
+kubectl create namespace opal
+kubectl -n opal create secret generic opal-server-auth --from-env-file="$SERVER_ENV_FILE"
+kubectl -n opal create secret generic opal-client-auth --from-env-file="$CLIENT_ENV_FILE"
 helm lint . --strict
-helm upgrade --install opal . --namespace opal --create-namespace --wait
+helm upgrade --install opal . --namespace opal --wait
 helm test opal --namespace opal --logs
 ```
+
+For an isolated example that generates temporary keys, starts the server, requests a signed
+token and verifies a policy change, follow the [k3d walkthrough](CONTRIBUTING.md#exercise-a-policy-update).
+The example uses disposable credentials. Never commit credentials or set them on the Helm command line.
 
 The default install tracks an example policy repository. Verify that the client is ready,
 then forward the OPA port to your machine.
@@ -56,7 +80,7 @@ server:
 ```
 
 The chart omits `OPAL_POLICY_REPO_MAIN_BRANCH` when `server.policyRepoMainBranch` is unset.
-OPAL Server 0.9.9 then watches **master**. Set the branch explicitly when your repository uses
+OPAL Server 0.10.0 then watches **master**. Set the branch explicitly when your repository uses
 `main` or another name.
 
 | Setting | Behavior |
@@ -98,6 +122,10 @@ To reuse an account, set `name` and leave `create` false. No RBAC permissions ar
 Enable token mounting only if the workload needs to call the Kubernetes API.
 
 ### Route traffic through an Ingress
+
+The chart binds the embedded OPA listener to all pod interfaces so the internal Service and
+Helm test can reach it. OPAL authentication protects the OPAL APIs. Restrict direct access
+to the OPA port to trusted clients using your cluster's network policies.
 
 Client ingress is off by default. It needs Kubernetes 1.19 or later, an ingress controller and,
 for TLS, a certificate Secret. This example routes to the client on port `7000`.
@@ -147,10 +175,16 @@ extraObjects:
 
 ## Plan an upgrade
 
-- This checkout changes the default OPAL version from 0.7.12 to 0.9.9. Test your policies and
-  [OPAL configuration](https://docs.opal.ac/tutorials/configure_opal) before upgrading.
-- The built-in PostgreSQL instance is an ephemeral broadcast backend. Helm generates a password
-  on install and reuses the owned Secret on upgrade. Offline renders cannot look up that Secret.
+- The default OPAL version changes from 0.7.12 to 0.10.0. Provision both authentication
+  Secrets before upgrading. Set `server.secrets` and `client.secrets` to use different names.
+  Restart the affected pods after rotating a Secret consumed as environment variables.
+- The server uses separate startup, readiness and liveness probes. Older server images without
+  `/healthz/started` and `/healthz/live` are incompatible with these defaults.
+- The built-in PostgreSQL 19 instance uses an ephemeral volume and runs as UID 70 by default.
+  The PostgreSQL and Helm test images are pinned by digest at `cgr.dev`. Allow pulls from that
+  registry or use an approved mirror for PostgreSQL. Check the UID before overriding its image.
+  Helm generates a password on install and reuses the owned Secret on upgrade.
+  Offline renders cannot look up that Secret.
   For GitOps, set `postgresql.existingSecret` to a Secret with a URL-safe `password` key.
   Migrate overrides of `POSTGRES_PASSWORD` or `OPAL_PGSQL_PASSWORD` to that Secret first.
 - For a shared external backend set `server.broadcastPgsql: false` and provide

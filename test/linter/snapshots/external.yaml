@@ -5,7 +5,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-client
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: client
   name: opal-client
@@ -22,7 +22,7 @@ spec:
         app.kubernetes.io/instance: opal
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: opal-client
-        app.kubernetes.io/version: 0.9.9
+        app.kubernetes.io/version: 0.10.0
         helm.sh/chart: opal-0.0.0
         opal.ac/role: client
     spec:
@@ -31,11 +31,18 @@ spec:
         - env:
             - name: OPAL_DATA_UPDATER_ENABLED
               value: "False"
+            - name: OPAL_INLINE_OPA_CONFIG
+              value: '{"addr":"0.0.0.0:8181"}'
             - name: OPAL_SERVER_URL
               value: http://opal-server:7002
             - name: UVICORN_NUM_WORKERS
               value: "1"
-          image: docker.io/permitio/opal-client:0.9.9@sha256:7f24789d01134ee41a71e3289fe9d8dc3b901fed01977b3859321f80a4aa72e1
+            - name: UVICORN_PORT
+              value: "7000"
+          envFrom:
+            - secretRef:
+                name: opal-client-auth
+          image: docker.io/permitio/opal-client:0.10.0@sha256:7d3f9db964c65d2f98ee4c4feb4a4ccf71db053a57345273500ca0254fbaa90e
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 5
@@ -68,7 +75,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-server
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: server
   name: opal-server
@@ -87,7 +94,7 @@ spec:
         app.kubernetes.io/instance: opal
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: opal-server
-        app.kubernetes.io/version: 0.9.9
+        app.kubernetes.io/version: 0.10.0
         helm.sh/chart: opal-0.0.0
         opal.ac/role: server
     spec:
@@ -100,15 +107,19 @@ spec:
               value: https://github.com/permitio/opal-example-policy-repo
             - name: UVICORN_NUM_WORKERS
               value: "4"
+            - name: UVICORN_PORT
+              value: "7002"
           envFrom:
             - secretRef:
+                name: opal-server-auth
+            - secretRef:
                 name: opal-env-secrets
-          image: docker.io/permitio/opal-server:0.9.9@sha256:37b37f1d8862aab696105302293d0484aa14cd38038912893b483b2448ac0581
+          image: docker.io/permitio/opal-server:0.10.0@sha256:277553622adf3c5667242d0bff4d0f2a5a3bbc4d7723dbae541538d78df1e7bb
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 5
             httpGet:
-              path: /healthcheck
+              path: /healthz/live
               port: http
             periodSeconds: 30
             timeoutSeconds: 10
@@ -125,6 +136,13 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 15
             timeoutSeconds: 10
+          startupProbe:
+            failureThreshold: 60
+            httpGet:
+              path: /healthz/started
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
 ---
 apiVersion: v1
 kind: Pod
@@ -138,7 +156,7 @@ spec:
   automountServiceAccountToken: false
   containers:
     - command:
-        - python
+        - /usr/bin/python
         - -I
         - -B
         - -c
@@ -165,7 +183,7 @@ spec:
       env:
         - name: OPA_URL
           value: http://opal-client:8181
-      image: docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+      image: cgr.dev/chainguard/python@sha256:239da264373ca54bfbb56de061222d39bc67a5f4880fba71f3dac6da970b2dc0
       name: e2e
       securityContext:
         allowPrivilegeEscalation: false
@@ -195,7 +213,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-client
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: client
   name: opal-client
@@ -222,7 +240,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-server
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: server
   name: opal-server

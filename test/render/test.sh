@@ -56,6 +56,25 @@ check "default workload identities and PostgreSQL credentials" '
   (variable("client"; "OPAL_SERVER_URL").value == "http://demo-opal-server:7002")
 '
 
+check "authenticated OPAL 0.10 defaults and probe separation" '
+  (pod("server").containers[0] |
+    .envFrom == [{secretRef:{name:"opal-server-auth"}}] and
+    .startupProbe.httpGet.path == "/healthz/started" and
+    .readinessProbe.httpGet.path == "/healthcheck" and
+    .livenessProbe.httpGet.path == "/healthz/live") and
+  (pod("client").containers[0].envFrom == [{secretRef:{name:"opal-client-auth"}}]) and
+  ((env("server") + env("client")) | all(.name != "OPAL_AUTH_DISABLED")) and
+  ((pod("server").containers + pod("client").containers) |
+    all(.image | contains(":0.10.0@sha256:")))
+'
+
+check "custom service ports reach the correct listeners" '
+  (variable("server"; "UVICORN_PORT").value == "7070") and
+  (variable("client"; "UVICORN_PORT").value == "7071") and
+  (variable("client"; "OPAL_INLINE_OPA_CONFIG").value | fromjson | .addr == "0.0.0.0:8282") and
+  (variable("client"; "OPAL_POLICY_STORE_URL").value == "http://127.0.0.1:8282")
+' --set server.port=7070,client.port=7071,client.opaPort=8282
+
 release=$(printf "r%.0s" {1..53}) check "long release names" '
   (all(.metadata.name | length <= 63)) and
   (resources("Service") | map(.metadata.name) | unique | length == 3) and
@@ -166,7 +185,9 @@ for off in client=null client.enabled=false; do
   check "server only with $off" '
     (length == 3 and resources("Deployment")[0].metadata.name == "demo-opal-server") and
     (env("server") | all(.name != "OPAL_BROADCAST_URI")) and
-    (pod("server").containers[0].envFrom == [{secretRef:{name:"demo-opal-env-secrets"}}]) and
+    (pod("server").containers[0].envFrom == [
+      {secretRef:{name:"opal-server-auth"}}, {secretRef:{name:"demo-opal-env-secrets"}}
+    ]) and
     (resources("Secret")[0].data.OPAL_BROADCAST_URI | @base64d == "redis://broker:6379")
   ' --set "$off" --set server.broadcastUri=redis://broker:6379
 done
@@ -183,6 +204,19 @@ check "external broadcast URI override and disabled database" '
   (resources("Secret")[0].data.OPAL_BROADCAST_URI | @base64d == "redis://other:6379")
 ' --set server.broadcastUri=redis://broker:6379 \
   --set server.extraEnv.OPAL_BROADCAST_URI=redis://other:6379
+
+check "PostgreSQL keeps its non-root identity on partial overrides" '
+  (pod("pgsql").securityContext |
+    .runAsUser == 70 and .runAsGroup == 70 and .fsGroup == 1234) and
+  (pod("pgsql").containers[0].securityContext |
+    .runAsNonRoot and (.allowPrivilegeEscalation | not) and .capabilities.drop == ["ALL"]) and
+  (variable("pgsql"; "PGDATA").value == "/var/lib/postgresql/data/pgdata")
+' --set postgresql.securityContext.fsGroup=1234
+
+check "PostgreSQL custom images never use an unrelated default digest" '
+  (pod("pgsql").containers[0].image == "registry.example.org/db:custom")
+' --set image.pgsql.registry=registry.example.org,image.pgsql.repository=db,image.pgsql.tag=custom
+reject "image.pgsql.tag" --set image.pgsql.registry=registry.example.org
 
 check "OpenShift defaults and explicit contexts" '
   (pod("server").securityContext.runAsUser == 1010180000) and

@@ -19,7 +19,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: e2e
-      image: docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+      image: cgr.dev/chainguard/python@sha256:239da264373ca54bfbb56de061222d39bc67a5f4880fba71f3dac6da970b2dc0
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
@@ -29,7 +29,7 @@ spec:
         - name: OPA_URL
           value: {{ printf "http://%s:%v" (include "opal.clientName" .) .Values.client.opaPort | quote }}
       command:
-        - python
+        - /usr/bin/python
         - -I
         - -B
         - -c

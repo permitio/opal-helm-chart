@@ -5,7 +5,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-pgsql
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: pgsql
   name: opal-pgsql
@@ -22,7 +22,7 @@ spec:
         app.kubernetes.io/instance: opal
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: opal-pgsql
-        app.kubernetes.io/version: 0.9.9
+        app.kubernetes.io/version: 0.10.0
         helm.sh/chart: opal-0.0.0
         opal.ac/role: pgsql
     spec:
@@ -34,17 +34,37 @@ spec:
                 secretKeyRef:
                   key: password
                   name: opal-pgsql
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
             - name: POSTGRES_DB
               value: postgres
             - name: POSTGRES_USER
               value: postgres
-          image: docker.io/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+          image: cgr.dev/chainguard/postgres@sha256:13dc3a5799fa62fd6d173262285a15f01a7981a1a4813a31e1f19e1d5d589860
           imagePullPolicy: IfNotPresent
           name: pgsql
           ports:
             - containerPort: 5432
               name: pgsql
               protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            runAsNonRoot: true
+          volumeMounts:
+            - mountPath: /var/lib/postgresql/data
+              name: postgres-data
+      securityContext:
+        fsGroup: 70
+        runAsGroup: 70
+        runAsUser: 70
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - emptyDir: {}
+          name: postgres-data
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -53,7 +73,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-server
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: server
   name: opal-server
@@ -70,7 +90,7 @@ spec:
         app.kubernetes.io/instance: opal
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: opal-server
-        app.kubernetes.io/version: 0.9.9
+        app.kubernetes.io/version: 0.10.0
         helm.sh/chart: opal-0.0.0
         opal.ac/role: server
     spec:
@@ -92,12 +112,17 @@ spec:
               value: https://github.com/permitio/opal-example-policy-repo
             - name: UVICORN_NUM_WORKERS
               value: "4"
-          image: docker.io/permitio/opal-server:0.9.9@sha256:37b37f1d8862aab696105302293d0484aa14cd38038912893b483b2448ac0581
+            - name: UVICORN_PORT
+              value: "7002"
+          envFrom:
+            - secretRef:
+                name: opal-server-auth
+          image: docker.io/permitio/opal-server:0.10.0@sha256:277553622adf3c5667242d0bff4d0f2a5a3bbc4d7723dbae541538d78df1e7bb
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 5
             httpGet:
-              path: /healthcheck
+              path: /healthz/live
               port: http
             periodSeconds: 30
             timeoutSeconds: 10
@@ -114,6 +139,13 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 15
             timeoutSeconds: 10
+          startupProbe:
+            failureThreshold: 60
+            httpGet:
+              path: /healthz/started
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
 ---
 apiVersion: v1
 data:
@@ -124,7 +156,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-pgsql
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: pgsql
   name: opal-pgsql
@@ -137,7 +169,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-pgsql
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: pgsql
   name: opal-pgsql
@@ -160,7 +192,7 @@ metadata:
     app.kubernetes.io/instance: opal
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: opal-server
-    app.kubernetes.io/version: 0.9.9
+    app.kubernetes.io/version: 0.10.0
     helm.sh/chart: opal-0.0.0
     opal.ac/role: server
   name: opal-server

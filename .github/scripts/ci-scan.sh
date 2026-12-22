@@ -18,8 +18,8 @@ scan() {
     else .[] | @tsv end
   ' >"$dir/containers.tsv"
   while IFS=$'\t' read -r name image; do
-    if [[ "$dir" != "$tmp/base" && ! $image =~ :[^:]+@sha256:[a-f0-9]{64}$ ]]; then
-      echo "Expected tag and SHA-256 for $name: $image" >&2
+    if [[ "$dir" != "$tmp/base" && ! $image =~ ^[^@]+@sha256:[a-f0-9]{64}$ ]]; then
+      echo "Expected an immutable SHA-256 digest for $name: $image" >&2
       exit 2
     fi
     index=$((index + 1))

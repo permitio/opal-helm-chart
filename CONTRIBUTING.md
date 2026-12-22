@@ -26,7 +26,7 @@ Run `node .github/scripts/slack-previews.ts` to render local examples. Keep prev
 
 ## Exercise a policy update
 
-In a disposable k3d cluster with Docker running, use the following commands. The cluster
+In a disposable k3d cluster with Docker and OpenSSL installed, use the following commands. The cluster
 name `opal` must be unused. Confirm that kubectl targets `k3d-opal` before deploying.
 
 ```sh
@@ -37,8 +37,9 @@ test/e2e/test.sh
 k3d cluster delete opal
 ```
 
-The test seeds an in-cluster Git repository, checks the data through OPA, pushes a change and
-waits for the client to apply it. Keep `e2e` disabled in normal installations.
+The test creates temporary authentication Secrets in the cluster, checks rejection of missing and
+invalid credentials and verifies a signed client request. It seeds an in-cluster Git repository and
+checks an OPA decision before and after a change. Keep `e2e` disabled in normal installations.
 
 ## Security and publishing
 

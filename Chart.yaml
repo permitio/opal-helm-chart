@@ -9,4 +9,4 @@ sources:
 icon: https://www.opal.ac/icons/icon-192x192.png
 version: 0.0.0 # The release workflow sets the chart version from the tag.
 kubeVersion: ">= 1.18.0-0"
-appVersion: "0.9.9"
+appVersion: "0.10.0"

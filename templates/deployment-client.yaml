@@ -75,7 +75,16 @@ spec:
             - name: opa
               containerPort: {{ .Values.client.opaPort }}
               protocol: TCP
-          {{- $env := dict "UVICORN_NUM_WORKERS" "1" }}
+          {{- $opa := dict "addr" (printf "0.0.0.0:%v" .Values.client.opaPort) }}
+          {{- $env := dict
+              "UVICORN_NUM_WORKERS" "1"
+              "UVICORN_PORT" .Values.client.port
+              "OPAL_INLINE_OPA_CONFIG" (toRawJson $opa)
+          }}
+          {{- if ne (int .Values.client.opaPort) 8181 }}
+          {{- $_ := set $env "OPAL_POLICY_STORE_URL"
+              (printf "http://127.0.0.1:%v" .Values.client.opaPort) }}
+          {{- end }}
           {{- $extra := default dict .Values.client.extraEnv }}
           {{- if .Values.client.serverUrl }}
           {{- $_ := set $env "OPAL_SERVER_URL" .Values.client.serverUrl }}

@@ -225,17 +225,17 @@
           "properties": {
             "registry": {
               "type": "string",
-              "default": "docker.io",
+              "default": "cgr.dev",
               "title": "pgsql docker image registry"
             },
             "repository": {
               "type": "string",
-              "default": "postgres",
+              "default": "chainguard/postgres",
               "title": "pgsql docker image repository"
             },
             "tag": {
               "type": "string",
-              "default": "18-alpine",
+              "default": "",
               "title": "pgsql docker image tag"
             },
             "digest": {
@@ -306,7 +306,7 @@
         "secrets": {
           "type": "array",
           "title": "Secret names to import as environment variables",
-          "default": [],
+          "default": ["opal-server-auth"],
           "items": { "type": "string", "minLength": 1 }
         },
         "resources": {
@@ -375,7 +375,7 @@
         "secrets": {
           "type": "array",
           "title": "Secret names to import as environment variables",
-          "default": [],
+          "default": ["opal-client-auth"],
           "items": { "type": "string", "minLength": 1 }
         },
         "resources": {

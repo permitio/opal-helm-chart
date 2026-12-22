@@ -141,6 +141,7 @@ spec:
               "OPAL_POLICY_REPO_POLLING_INTERVAL" $server.pollingInterval
               "OPAL_POLICY_REPO_CLONE_PATH" $server.policyRepoClonePath
               "OPAL_POLICY_REPO_MAIN_BRANCH" $server.policyRepoMainBranch
+              "UVICORN_PORT" $server.port
               "UVICORN_NUM_WORKERS" $server.uvicornWorkers
           }}
           {{- $sources := $server.dataConfigSources }}
@@ -176,6 +177,13 @@ spec:
                 name: {{ include "opal.envSecretsName" . }}
           {{- end }}
           {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz/started
+              port: http
+            failureThreshold: 60
+            periodSeconds: 5
+            timeoutSeconds: 3
           readinessProbe:
             httpGet:
               path: /healthcheck
@@ -187,7 +195,7 @@ spec:
 
           livenessProbe:
             httpGet:
-              path: /healthcheck
+              path: /healthz/live
               port: http
             failureThreshold: 5
             timeoutSeconds: 10
