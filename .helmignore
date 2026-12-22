@@ -73,6 +73,9 @@ values-private.yaml
 values-dev.yaml
 *.pem
 *.p12
+*.pfx
+*.tfstate*
+credentials*
 *.key
 *.kubeconfig
 kubeconfig

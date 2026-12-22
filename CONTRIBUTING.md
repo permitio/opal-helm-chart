@@ -16,6 +16,8 @@ prek run --all-files
 test/linter/test.sh
 test/render/test.sh
 .github/scripts/ci-scan-test.sh
+.github/scripts/scan-history-test.sh
+.github/scripts/upload-history-test.sh
 .github/scripts/check-slack.sh
 .github/scripts/release-test.sh
 ```
@@ -46,8 +48,10 @@ checks an OPA decision before and after a change. Keep `e2e` disabled in normal 
 
 Pin external Actions by full commit and tools by checksum. Run
 `.github/scripts/ci-scan.sh` for a full scan of the default images. The weekly workflow
-reports image vulnerabilities and secret scan results. Keep scanner output containing
-credentials private. Follow [the security policy](SECURITY.md) for a real finding.
+reports image vulnerabilities and secret scan results. Gitleaks checks all fetched refs
+and the contents of chart archives in the history of `gh-pages`. The code scanning report
+uses Git commit or archive blob IDs instead of filenames and excludes source snippets.
+Keep scanner output containing credentials private. Follow [the security policy](SECURITY.md) for a real finding.
 
 The release workflow accepts numeric `X.Y.Z` tags on commits reachable from `master`.
 Publishing requires environment approval. A normal pull request never publishes a chart.

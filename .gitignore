@@ -3,6 +3,9 @@
 !.env.example
 *.pem
 *.p12
+*.pfx
+*.tfstate*
+credentials*
 *.key
 *.kubeconfig
 kubeconfig

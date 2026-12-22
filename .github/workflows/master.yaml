@@ -38,8 +38,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --persona regular .github/workflows/
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # Keep the failure summary in the Actions job so reviews stay read-only on forks.
       - name: Review dependency changes
-        if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
@@ -55,6 +63,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: .github/scripts/ci-tools.sh gitleaks
+      - name: Verify history scanning and report redaction
+        run: |
+          .github/scripts/scan-history-test.sh
+          .github/scripts/upload-history-test.sh
       - name: Scan each PR commit
         if: github.event_name == 'pull_request'
         env:
@@ -151,7 +163,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [audit, secret-scan, chart, notifications, chart-scan, e2e]
+    needs: [audit, dependency-review, secret-scan, chart, notifications, chart-scan, e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
@@ -159,7 +171,12 @@ jobs:
       - name: Require every job to pass
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<<"$RESULTS"
+        run: |
+          jq -e --arg event "$GITHUB_EVENT_NAME" '
+            (.["dependency-review"].result ==
+              (if $event == "pull_request" then "success" else "skipped" end)) and
+            (del(.["dependency-review"]) | length > 0 and all(.[]; .result == "success"))
+          ' <<<"$RESULTS"
 
   notify:
     needs: ci

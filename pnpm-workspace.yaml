@@ -1,3 +1,4 @@
 minimumReleaseAge: 10080
 ignoreScripts: true
+engineStrict: true
 savePrefix: ""
