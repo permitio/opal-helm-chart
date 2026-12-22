@@ -18,7 +18,7 @@ image:
   pgsql:
     registry: docker.io
     repository: postgres
-    tag: alpine
+    tag: 18-alpine
 
 server:
   enabled: true

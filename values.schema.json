@@ -177,6 +177,11 @@
               "type": "string",
               "title": "server docker image tag. defaults to chart appVersion"
             },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$",
+              "description": "Image manifest digest for a custom build or registry."
+            },
             "pullSecrets": {
               "type": "array",
               "default": [],
@@ -200,6 +205,11 @@
             "tag": {
               "type": "string",
               "title": "client docker image tag. defaults to chart appVersion"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$",
+              "description": "Image manifest digest for a custom build or registry."
             },
             "pullSecrets": {
               "type": "array",
@@ -225,8 +235,13 @@
             },
             "tag": {
               "type": "string",
-              "default": "alpine",
+              "default": "18-alpine",
               "title": "pgsql docker image tag"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$",
+              "description": "Image manifest digest for a custom build or registry."
             },
             "pullSecrets": {
               "type": "array",

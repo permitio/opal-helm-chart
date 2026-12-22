@@ -1,0 +1,239 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/instance: opal
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: opal-client
+    app.kubernetes.io/version: 0.9.9
+    helm.sh/chart: opal-0.0.0
+    opal.ac/role: client
+  name: opal-client
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: opal
+      app.kubernetes.io/name: opal-client
+      opal.ac/role: client
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: opal
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: opal-client
+        app.kubernetes.io/version: 0.9.9
+        helm.sh/chart: opal-0.0.0
+        opal.ac/role: client
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - env:
+            - name: OPAL_DATA_UPDATER_ENABLED
+              value: "False"
+            - name: OPAL_SERVER_URL
+              value: http://opal-server:7002
+            - name: UVICORN_NUM_WORKERS
+              value: "1"
+          image: docker.io/permitio/opal-client:0.9.9@sha256:7f24789d01134ee41a71e3289fe9d8dc3b901fed01977b3859321f80a4aa72e1
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            failureThreshold: 5
+            httpGet:
+              path: /healthcheck
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+          name: opal-client
+          ports:
+            - containerPort: 7000
+              name: http
+              protocol: TCP
+            - containerPort: 8181
+              name: opa
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 5
+            httpGet:
+              path: /healthcheck
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/instance: opal
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: opal-server
+    app.kubernetes.io/version: 0.9.9
+    helm.sh/chart: opal-0.0.0
+    opal.ac/role: server
+  name: opal-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: opal
+      app.kubernetes.io/name: opal-server
+      opal.ac/role: server
+  template:
+    metadata:
+      annotations:
+        checksum/env-secrets: <checksum>
+      labels:
+        app.kubernetes.io/instance: opal
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: opal-server
+        app.kubernetes.io/version: 0.9.9
+        helm.sh/chart: opal-0.0.0
+        opal.ac/role: server
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - env:
+            - name: OPAL_POLICY_REPO_POLLING_INTERVAL
+              value: "30"
+            - name: OPAL_POLICY_REPO_URL
+              value: https://github.com/permitio/opal-example-policy-repo
+            - name: UVICORN_NUM_WORKERS
+              value: "4"
+          envFrom:
+            - secretRef:
+                name: opal-env-secrets
+          image: docker.io/permitio/opal-server:0.9.9@sha256:37b37f1d8862aab696105302293d0484aa14cd38038912893b483b2448ac0581
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            failureThreshold: 5
+            httpGet:
+              path: /healthcheck
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+          name: opal-server
+          ports:
+            - containerPort: 7002
+              name: http
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 5
+            httpGet:
+              path: /healthcheck
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 10
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  name: opal-test
+spec:
+  activeDeadlineSeconds: 150
+  automountServiceAccountToken: false
+  containers:
+    - command:
+        - python
+        - -I
+        - -B
+        - -c
+        - |
+          import json
+          import os
+          import time
+          from urllib.request import urlopen
+
+          url = os.environ["OPA_URL"]
+          deadline = time.monotonic() + 120
+          while time.monotonic() < deadline:
+              try:
+                  with urlopen(url + "/health", timeout=3) as response:
+                      if response.status != 200:
+                          raise ValueError("Unexpected OPA health response")
+                  print("OPA is ready")
+                  break
+              except (OSError, KeyError, ValueError, TypeError) as error:
+                  print("Waiting for OPA", type(error).__name__, flush=True)
+                  time.sleep(2)
+          else:
+              raise SystemExit("OPA did not become ready in 120 seconds")
+      env:
+        - name: OPA_URL
+          value: http://opal-client:8181
+      image: docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+      name: e2e
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        readOnlyRootFilesystem: true
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile:
+      type: RuntimeDefault
+---
+apiVersion: v1
+data:
+  OPAL_BROADCAST_URI: <redacted>
+kind: Secret
+metadata:
+  name: opal-env-secrets
+type: Opaque
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/instance: opal
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: opal-client
+    app.kubernetes.io/version: 0.9.9
+    helm.sh/chart: opal-0.0.0
+    opal.ac/role: client
+  name: opal-client
+spec:
+  ports:
+    - name: http
+      port: 7000
+      protocol: TCP
+      targetPort: http
+    - name: opa
+      port: 8181
+      protocol: TCP
+      targetPort: opa
+  selector:
+    app.kubernetes.io/instance: opal
+    app.kubernetes.io/name: opal-client
+    opal.ac/role: client
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/instance: opal
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: opal-server
+    app.kubernetes.io/version: 0.9.9
+    helm.sh/chart: opal-0.0.0
+    opal.ac/role: server
+  name: opal-server
+spec:
+  ports:
+    - name: http
+      port: 7002
+      protocol: TCP
+      targetPort: http
+  selector:
+    app.kubernetes.io/instance: opal
+    app.kubernetes.io/name: opal-server
+    opal.ac/role: server
+  type: ClusterIP

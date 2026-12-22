@@ -25,16 +25,35 @@
 {{- include "opal.resourceName" (dict "root" . "role" "pgsql") -}}
 {{- end -}}
 
+{{/* Pin only known defaults. Never silently run the default image for a custom tag. */}}
+{{- define "opal.image" -}}
+{{- $registry := default "docker.io" .settings.registry -}}
+{{- $repo := default .repo .settings.repository -}}
+{{- $tag := default .tag .settings.tag -}}
+{{- $digest := default "" .settings.digest -}}
+{{- if and (not $digest) (eq $registry "docker.io") (eq $repo .repo) (eq $tag .pinTag) -}}
+{{- $digest = .digest -}}
+{{- end -}}
+{{- printf "%s/%s:%s" $registry $repo $tag -}}
+{{- with $digest }}@{{ . }}{{ end -}}
+{{- end -}}
+
 {{- define "opal.serverImage" -}}
-{{- printf "%s/%s:%s" (default "docker.io" .Values.image.server.registry) (default "permitio/opal-server" .Values.image.server.repository) (default .Chart.AppVersion .Values.image.server.tag) }}
+{{- include "opal.image" (dict "settings" .Values.image.server
+      "repo" "permitio/opal-server" "tag" .Chart.AppVersion "pinTag" "0.9.9"
+      "digest" "sha256:37b37f1d8862aab696105302293d0484aa14cd38038912893b483b2448ac0581") -}}
 {{- end -}}
 
 {{- define "opal.clientImage" -}}
-{{- printf "%s/%s:%s" (default "docker.io" .Values.image.client.registry) (default "permitio/opal-client" .Values.image.client.repository) (default .Chart.AppVersion .Values.image.client.tag) }}
+{{- include "opal.image" (dict "settings" .Values.image.client
+      "repo" "permitio/opal-client" "tag" .Chart.AppVersion "pinTag" "0.9.9"
+      "digest" "sha256:7f24789d01134ee41a71e3289fe9d8dc3b901fed01977b3859321f80a4aa72e1") -}}
 {{- end -}}
 
 {{- define "opal.pgsqlImage" -}}
-{{- printf "%s/%s:%s" (default "docker.io" .Values.image.pgsql.registry) (default "postgres" .Values.image.pgsql.repository) (default "alpine" .Values.image.pgsql.tag) }}
+{{- include "opal.image" (dict "settings" .Values.image.pgsql
+      "repo" "postgres" "tag" "18-alpine" "pinTag" "18-alpine"
+      "digest" "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5") -}}
 {{- end -}}
 
 {{- define "opal.envSecretsName" -}}

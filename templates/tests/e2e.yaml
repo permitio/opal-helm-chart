@@ -1,26 +1,64 @@
-{{- if .Values.client }}
-{{- $url := printf "http://%v:%v/v1/data" (include "opal.clientName" .) .Values.client.opaPort -}}
+{{- if and .Values.client (ne .Values.client.enabled false) }}
 apiVersion: v1
 kind: Pod
 metadata:
-  name: opal-e2e
+  name: {{ include "opal.resourceName" (dict "root" . "role" "test") }}
   annotations:
-    "helm.sh/hook": test
-    "helm.sh/hook-delete-policy": before-hook-creation
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:
   restartPolicy: Never
+  activeDeadlineSeconds: 150
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    {{- if not .Values.openshift.enabled }}
+    runAsUser: 65532
+    {{- end }}
+    seccompProfile:
+      type: RuntimeDefault
   containers:
-  - name: e2e
-    image: "apteno/alpine-jq:2021-04-25"
-    command:
-    - '/bin/sh'
-    - '-c'
-    - |
-      set -x
-      set -e
+    - name: e2e
+      image: docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      env:
+        - name: OPA_URL
+          value: {{ printf "http://%s:%v" (include "opal.clientName" .) .Values.client.opaPort | quote }}
+      command:
+        - python
+        - -I
+        - -B
+        - -c
+        - |
+          import json
+          import os
+          import time
+          from urllib.request import urlopen
 
-      sleep 15
-
-      [ "$(curl -s {{ $url }} | jq '.result.users | keys | length')" -eq 3 ]
-      [ "$(curl -s {{ $url }} | jq '.result.role_permissions | keys | length')" -eq 3 ]
+          url = os.environ["OPA_URL"]
+          deadline = time.monotonic() + 120
+          while time.monotonic() < deadline:
+              try:
+                  with urlopen(url + "/health", timeout=3) as response:
+                      if response.status != 200:
+                          raise ValueError("Unexpected OPA health response")
+                  {{- if .Values.e2e }}
+                  with urlopen(url + "/v1/data", timeout=3) as response:
+                      data = json.load(response)["result"]
+                  if set(data["users"]) != {"alice", "bob", "eve"}:
+                      raise ValueError("Waiting for fixture users")
+                  if len(data["role_permissions"]) != 3:
+                      raise ValueError("Waiting for fixture roles")
+                  {{- end }}
+                  print("OPA is ready")
+                  break
+              except (OSError, KeyError, ValueError, TypeError) as error:
+                  print("Waiting for OPA", type(error).__name__, flush=True)
+                  time.sleep(2)
+          else:
+              raise SystemExit("OPA did not become ready in 120 seconds")
 {{- end }}
