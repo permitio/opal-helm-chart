@@ -160,3 +160,31 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: jq -e 'length > 0 and all(.[]; .result == "success")' <<<"$RESULTS"
+
+  notify:
+    needs: ci
+    if: >-
+      always() && github.repository == 'permitio/opal-helm-chart' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      needs.ci.result != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Report a failed or cancelled master build
+        if: always()
+        env:
+          WEBHOOK: ${{ secrets.PERMITIO_RND_SLACK_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [[ ! $WEBHOOK =~ ^https://hooks\.slack\.com/services/[A-Za-z0-9_/-]+$ ]]; then
+            echo "::error::Configure the R&D Slack webhook."
+            exit 1
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          jq -n --arg run "$url" \
+            '{text: ("OPAL Helm chart CI did not pass on master. <" + $run + "|View run>"),
+              unfurl_links: false, unfurl_media: false}' >"$RUNNER_TEMP/ci.json"
+          printf 'url = "%s"\n' "$WEBHOOK" | curl --config - --fail --silent --show-error \
+            --max-time 10 --retry 2 --header 'Content-Type: application/json' \
+            --data-binary "@$RUNNER_TEMP/ci.json" >/dev/null
