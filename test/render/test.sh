@@ -271,6 +271,8 @@ reject "pathType" --set 'client.ingress.hosts[0].host=client.example.org' \
 reject "extraObjects" --set 'extraObjects[0].kind=ConfigMap'
 reject "extraObjects" --set 'extraObjects[0]=invalid'
 reject "postgresql.existingSecret" --set postgresql.extraEnv.POSTGRES_PASSWORD=ignored
+reject "url" --set-json 'server.dataConfigSources.config.entries=[{"dst_path":"/users"}]'
+reject "external_source_url" --set-string server.dataConfigSources.external_source_url=example.org
 external=https://example.org/sources
 check "external URLs omit the empty static config supplied by Helm" '
   (variable("server"; "OPAL_DATA_CONFIG_SOURCES").value | fromjson
@@ -306,5 +308,10 @@ check "custom image tags only receive an explicitly requested digest" '
 ' --set image.server.tag=custom,image.client.tag=custom \
   --set "image.client.digest=sha256:$(printf 'a%.0s' {1..64})"
 reject "sha256" --set image.client.digest=sha256:short
+
+for suite in authorization configmaps ignore scheduling; do
+  # shellcheck disable=SC1090 # Each named suite uses the shared render assertions in this file.
+  source "test/render/$suite.sh"
+done
 
 echo "All chart render checks passed"

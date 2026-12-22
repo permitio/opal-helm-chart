@@ -14,6 +14,10 @@ spec:
       {{- include "opal.clientSelectorLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- with .Values.client.opaStartupData }}
+      annotations:
+        checksum/opa-startup: {{ mustToJson . | sha256sum | quote }}
+      {{- end }}
       labels:
         {{- include "opal.clientLabels" . | nindent 8 }}
         {{- with .Values.client.podLabels }}
@@ -101,8 +105,12 @@ spec:
           env:
             {{- $settings := dict "role" "client" "defaults" $env "extra" $extra }}
             {{- include "opal.env" $settings | nindent 12 }}
-          {{- if .Values.client.secrets }}
+          {{- if or .Values.client.configMaps .Values.client.secrets }}
           envFrom:
+          {{- range $name := .Values.client.configMaps }}
+            - configMapRef:
+                name: {{ $name | quote }}
+          {{- end }}
           {{- range $name := .Values.client.secrets }}
             - secretRef:
                 name: {{ $name | quote }}

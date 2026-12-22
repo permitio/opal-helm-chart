@@ -8,6 +8,16 @@
       "type": "object",
       "additionalProperties": { "type": "string" }
     },
+    "ConfigMapNames": {
+      "type": "array",
+      "title": "ConfigMap names to import as environment variables before Secrets",
+      "default": [],
+      "items": {
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^[a-z0-9]+((-+|[.])[a-z0-9]+)*$"
+      }
+    },
     "ServiceAccount": {
       "type": "object",
       "additionalProperties": false,
@@ -73,6 +83,7 @@
     },
     "DataSourceEntry": {
       "type": "object", "title": "DataSourceEntry", "additionalProperties": true,
+      "required": ["url"],
       "properties": {
         "url": {"type": "string", "title": "url source to query for data"},
         "topics": {"type": "array", "title": "topics the data applies to", "items": { "type": "string" }},
@@ -93,7 +104,11 @@
             }
           }
         },
-        "external_source_url": {"type": "string", "title": "url to external data source"}
+        "external_source_url": {
+          "type": "string",
+          "title": "HTTP or HTTPS endpoint for the source configuration",
+          "pattern": "^$|^[Hh][Tt][Tt][Pp][Ss]?://[^/?#\\s]+"
+        }
       }
     },
     "SecurityContext": {
@@ -303,6 +318,7 @@
         "extraEnv": {
           "type": "object", "title": "extra environment variables list", "default": null
         },
+        "configMaps": { "$ref": "#/definitions/ConfigMapNames" },
         "secrets": {
           "type": "array",
           "title": "Secret names to import as environment variables",
@@ -372,6 +388,7 @@
           "type": "string",
           "title": "opal server url for client to connect to"
         },
+        "configMaps": { "$ref": "#/definitions/ConfigMapNames" },
         "secrets": {
           "type": "array",
           "title": "Secret names to import as environment variables",

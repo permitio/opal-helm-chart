@@ -47,6 +47,7 @@ cmak2zk/
 .env.*
 AGENTS.md
 CONTRIBUTING.md
+docs/
 SECURITY.md
 CODE_OF_CONDUCT.md
 CHANGELOG.md
@@ -72,6 +73,9 @@ values-private.yaml
 values-dev.yaml
 *.pem
 *.p12
+*.pfx
+*.tfstate*
+credentials*
 *.key
 *.kubeconfig
 kubeconfig

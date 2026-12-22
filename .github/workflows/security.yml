@@ -40,6 +40,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      security-events: write
     outputs:
       leaks: ${{ steps.gitleaks.outputs.count }}
       verified: ${{ steps.trufflehog.outputs.count }}
@@ -50,21 +51,19 @@ jobs:
           persist-credentials: false
       - run: .github/scripts/ci-tools.sh gitleaks trufflehog
       - id: gitleaks
-        shell: bash
-        run: |
-          set -euo pipefail
-          report="$RUNNER_TEMP/gitleaks.json"
-          gitleaks git --redact --no-banner --exit-code 0 --report-format json \
-            --report-path "$report" --log-opts="HEAD" .
-          jq -er 'if type == "array" then "count=\(length)" else error("No report") end' \
-            "$report" >>"$GITHUB_OUTPUT"
+        run: .github/scripts/scan-history.sh
+      - name: Publish the redacted Gitleaks report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SARIF: ${{ steps.gitleaks.outputs.sarif }}
+        run: .github/scripts/upload-history.sh
       - id: trufflehog
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           # Only publish counts. The scanner's JSON can include credentials.
-          count=$(trufflehog git "file://$GITHUB_WORKSPACE" --branch HEAD \
+          count=$(trufflehog git "file://$GITHUB_WORKSPACE" \
             --results=verified --json --no-update --fail-on-scan-errors |
             jq -es 'if all(.[]; .Verified == true) then length else error("Bad result") end')
           echo "count=$count" >>"$GITHUB_OUTPUT"

@@ -21,7 +21,11 @@ yq -o=json '.' .github/workflows/master.yaml | jq -e '
   .permissions == {} and
   .jobs.ci.name == "CI" and .jobs.ci.if == "always()" and
   (.jobs.ci.needs | sort) == (.jobs | del(.ci, .notify) | keys) and
-  (.jobs.ci.needs | contains(["secret-scan","audit","chart","chart-scan","e2e"])) and
+  (.jobs.ci.needs | contains(["secret-scan","audit","chart","chart-scan","e2e",
+                              "dependency-review"])) and
+  (.jobs["dependency-review"].steps | any(
+    (.uses | startswith("actions/dependency-review-action@")) and
+    .with["fail-on-severity"]=="high")) and
   all(.jobs[]; .["runs-on"] == "ubuntu-24.04" and
     .["timeout-minutes"] > 0 and .["timeout-minutes"] <= 30 and
     (.permissions == {} or .permissions == {"contents":"read"})) and
