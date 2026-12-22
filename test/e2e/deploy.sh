@@ -157,12 +157,13 @@ if [[ $scenario == upgrade ]]; then
     echo "Upgrade replaced a Deployment or Service" >&2
     exit 1
   fi
-  "${kube[@]}" get deployment myopal-opal-pgsql myopal-opal-server -o json |
+  if ! "${kube[@]}" get deployment myopal-opal-pgsql myopal-opal-server -o json |
     jq -e --arg checksum "$original" '
+      (.items | length == 2) and
       all(.items[]; .spec.template.metadata.annotations["checksum/pgsql-secret"] == $checksum)
-    ' >/dev/null || {
+    ' >/dev/null; then
     echo "The upgraded server and PostgreSQL password checksums differ" >&2
     exit 1
-  }
+  fi
   echo "Upgraded 0.0.30 in place and verified PostgreSQL password reuse"
 fi
