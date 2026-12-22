@@ -1,5 +1,5 @@
 helm 3.22.2
-nodejs 24.24.0
+nodejs 26.15.0
 k3d 5.9.0
 yq 4.55.1
 prek 0.6.1

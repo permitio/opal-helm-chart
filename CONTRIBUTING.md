@@ -5,7 +5,8 @@ test for changes to the chart. Explain any change to defaults or an existing ins
 
 ## Check a change
 
-Use the tools in [.tool-versions](.tool-versions), plus Git, Bash, jq, npm and kubectl.
+Use the tools in [.tool-versions](.tool-versions), plus Git, Bash, jq and kubectl.
+Use the pnpm version in [package.json](package.json) for the notification tests.
 The workflow tests use Mike Farah's yq. Node runs the notification tests without a webhook.
 The package manager installs only the pinned development tools for formatting and type checks.
 

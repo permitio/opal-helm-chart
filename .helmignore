@@ -5,6 +5,7 @@
 # Common VCS dirs
 .git
 .gitignore
+.gitattributes
 .bzr/
 .bzrignore
 .hg/
