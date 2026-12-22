@@ -152,8 +152,14 @@ spec:
               "UVICORN_NUM_WORKERS" $server.uvicornWorkers
           }}
           {{- $sources := $server.dataConfigSources }}
-          {{- if or $sources.external_source_url ($sources.config | default dict).entries }}
-          {{- $_ := set $env "OPAL_DATA_CONFIG_SOURCES" (toRawJson $sources) }}
+          {{- $entries := (default dict $sources.config).entries }}
+          {{- if and $sources.external_source_url $entries }}
+          {{- fail "Choose either server.dataConfigSources.config.entries or external_source_url" }}
+          {{- else if $sources.external_source_url }}
+          {{- $external := pick $sources "external_source_url" }}
+          {{- $_ := set $env "OPAL_DATA_CONFIG_SOURCES" (mustToRawJson $external) }}
+          {{- else if $entries }}
+          {{- $_ := set $env "OPAL_DATA_CONFIG_SOURCES" (mustToRawJson (pick $sources "config")) }}
           {{- end }}
           env:
             {{- if include "opal.usesPostgres" . }}

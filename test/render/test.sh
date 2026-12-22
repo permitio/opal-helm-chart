@@ -271,6 +271,24 @@ reject "pathType" --set 'client.ingress.hosts[0].host=client.example.org' \
 reject "extraObjects" --set 'extraObjects[0].kind=ConfigMap'
 reject "extraObjects" --set 'extraObjects[0]=invalid'
 reject "postgresql.existingSecret" --set postgresql.extraEnv.POSTGRES_PASSWORD=ignored
+external=https://example.org/sources
+check "external URLs omit the empty static config supplied by Helm" '
+  (variable("server"; "OPAL_DATA_CONFIG_SOURCES").value | fromjson
+    | . == {"external_source_url":"https://example.org/sources"}) and
+  (env("client") | all(.name != "OPAL_DATA_UPDATER_ENABLED"))
+' --set-string "server.dataConfigSources.external_source_url=$external"
+check "a null config also selects external mode" '
+  (variable("server"; "OPAL_DATA_CONFIG_SOURCES").value | fromjson
+    | keys == ["external_source_url"])
+' --set server.dataConfigSources.config=null \
+  --set-string "server.dataConfigSources.external_source_url=$external"
+check "static sources omit an empty external URL" '
+  (variable("server"; "OPAL_DATA_CONFIG_SOURCES").value | fromjson
+    | keys == ["config"] and (.config.entries | length == 2))
+' -f test/linter/values-entries.yaml --set-string server.dataConfigSources.external_source_url=
+reject "Choose either" -f test/linter/values-entries.yaml \
+  --set-string "server.dataConfigSources.external_source_url=$external"
+
 check "server data sources via environment keep client updates enabled" '
   (variable("server"; "OPAL_DATA_CONFIG_SOURCES").value | fromjson | has("external_source_url"))
   and (env("client") | all(.name != "OPAL_DATA_UPDATER_ENABLED"))
