@@ -23,6 +23,9 @@ helm show values permitio/opal
 helm upgrade --install opal permitio/opal --namespace opal --create-namespace --wait
 ```
 
+CI tests the pinned server and client together for authentication and policy changes.
+When overriding images, pin both digests and rerun the [policy update test](CONTRIBUTING.md#exercise-a-policy-update).
+
 ## Install this checkout with authentication
 
 OPAL 0.10 requires keys. Use your secret manager to create two Kubernetes Secrets in the
@@ -97,9 +100,60 @@ To use an external source, set `server.dataConfigSources.external_source_url` to
 endpoint URL. Leave `config.entries` empty. OPAL accepts either an external URL or
 static entries, and the chart rejects a configuration that supplies both.
 
-If a server Secret supplies `OPAL_DATA_CONFIG_SOURCES`, set
+See [Choose a data source](docs/data-sources.md) for Git, HTTPS and external configuration
+examples and for help diagnosing connection and readiness failures.
+
+### Select policies from a monorepo
+
+Set `OPAL_POLICY_SUBSCRIPTION_DIRS` on the client to load only `policies/`. The server still
+watches the whole repository. To exclude files from bundles for all clients, set
+`OPAL_BUNDLE_IGNORE` on the server to a comma-separated string of repository-relative patterns.
+A trailing `/**` excludes the directory and all its contents.
+
+```yaml
+server:
+  extraEnv:
+    OPAL_BUNDLE_IGNORE: "policies/tests/**,policies/drafts/**"
+client:
+  extraEnv:
+    OPAL_POLICY_SUBSCRIPTION_DIRS: "policies"
+```
+
+### Import environment variables from ConfigMaps
+
+List existing ConfigMaps in the release namespace for each component. Use trusted ConfigMaps
+for non-sensitive settings and keep credentials in Secrets.
+
+```yaml
+server:
+  configMaps: [shared-settings, server-settings]
+client:
+  configMaps: [shared-settings]
+```
+
+For duplicate keys, later ConfigMaps win. The chart imports Secrets next. Explicit environment
+entries, including chart defaults and `extraEnv`, take priority over both. Restart the affected
+pods after changing a ConfigMap's data.
+
+If a server ConfigMap or Secret supplies `OPAL_DATA_CONFIG_SOURCES`, set
 `client.extraEnv.OPAL_DATA_UPDATER_ENABLED: "True"` explicitly. Helm cannot inspect the source
-configuration inside that Secret during an offline render.
+configuration during an offline render.
+
+### Schedule pods on tainted nodes
+
+Set `nodeSelector`, `tolerations` and `affinity` independently under `server` and `client`.
+This example places server pods on nodes labeled `pool=policy` and allows them to tolerate
+the `dc=toto:NoSchedule` taint. Client pods use nodes labeled `pool=apps`. These settings leave
+PostgreSQL unchanged.
+
+```yaml
+server:
+  nodeSelector: {pool: policy}
+  tolerations:
+    - {key: dc, operator: Equal, value: toto, effect: NoSchedule}
+client:
+  nodeSelector: {pool: apps}
+```
 
 ### Connect a client to another server
 
@@ -124,6 +178,12 @@ Create `opal-client-auth` in the same namespace first. Use a trusted server cert
 Both components support `serviceAccount.create`, `name`, `annotations` and `automount`.
 To reuse an account, set `name` and leave `create` false. No RBAC permissions are granted.
 Enable token mounting only if the workload needs to call the Kubernetes API.
+
+### Authorize requests to OPA
+
+Use `client.opaStartupData` to mount non-sensitive files for the embedded OPA process.
+The [Rego authorization guide](docs/authorization.md) shows how to restrict access,
+keep the bearer token in a Secret and check that anonymous callers cannot read policies.
 
 ### Route traffic through an Ingress
 
@@ -153,6 +213,27 @@ client:
 The backend port must match `client.port` or `client.opaPort`. Routing to `8181` exposes the OPA
 API, including policy and data operations. Restrict network access and enforce authentication
 before exposing either API. TLS at the controller only protects traffic up to that controller.
+
+#### Query OPA over HTTPS
+
+Before enabling the route, configure your private ingress controller to require HTTPS, authenticate
+callers and authorize only `POST` requests to the decision path. An exact path still permits other
+HTTP methods, including writes. OPAL authentication does not protect OPA.
+
+Replace the `paths` list in the example above with your decision path and `client.opaPort` (default
+`8181`). For the [example policy](test/e2e/rbac.rego), use
+
+```yaml
+paths:
+  - path: /v1/data/app/rbac/allow
+    pathType: Exact
+    port: 8181
+```
+
+To have [cert-manager](https://cert-manager.io/docs/usage/ingress/) manage `opal-tls`, set
+`client.ingress.annotations` to `{cert-manager.io/cluster-issuer: internal-ca}`, replacing
+`internal-ca` with your ClusterIssuer name. Keep the TLS and rule hosts identical. The controller
+forwards HTTP to OPA. The chart does not configure native TLS on the embedded OPA listener.
 
 ### Include other Kubernetes objects
 
@@ -186,6 +267,8 @@ extraObjects:
   Set either list to `[]` only if your platform injects that component's credentials.
   **Restart the affected pods after rotating external Secrets**, or change the Secret names
   in the chart to trigger a rollout.
+- Each static data source entry needs a `url`. An external configuration URL must use
+  HTTP or HTTPS. The chart validates these settings before deploying the server.
 - The server uses separate startup, readiness and liveness probes. Older server images without
   `/healthz/started` and `/healthz/live` are incompatible with these defaults.
 - The built-in PostgreSQL 19 instance uses an ephemeral volume and runs as UID 70 by default.

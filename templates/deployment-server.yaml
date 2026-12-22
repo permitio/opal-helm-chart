@@ -180,9 +180,13 @@ spec:
             {{- $extra := omit (default dict $server.extraEnv) "OPAL_BROADCAST_URI" }}
             {{- $settings := dict "role" "server" "defaults" $env "extra" $extra }}
             {{- include "opal.env" $settings | nindent 12 }}
-          {{- if or .Values.server.secrets $hasSecret }}
+          {{- if or $server.configMaps $server.secrets $hasSecret }}
           envFrom:
-          {{- range $name := .Values.server.secrets }}
+          {{- range $name := $server.configMaps }}
+            - configMapRef:
+                name: {{ $name | quote }}
+          {{- end }}
+          {{- range $name := $server.secrets }}
             - secretRef:
                 name: {{ $name | quote }}
           {{- end }}

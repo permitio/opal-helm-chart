@@ -47,6 +47,7 @@ cmak2zk/
 .env.*
 AGENTS.md
 CONTRIBUTING.md
+docs/
 SECURITY.md
 CODE_OF_CONDUCT.md
 CHANGELOG.md

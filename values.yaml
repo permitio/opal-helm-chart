@@ -45,8 +45,8 @@ server:
     #     topics: ["policy_data"]
     #     dst_path: "/static"
 
-    # Option #4 - Set OPAL_DATA_CONFIG_SOURCES via extraEnv or secrets instead.
-    # If a Secret supplies the sources, set client.extraEnv.OPAL_DATA_UPDATER_ENABLED to "True".
+    # Option #4 - Set OPAL_DATA_CONFIG_SOURCES via extraEnv, configMaps or secrets.
+    # For a ConfigMap or Secret, set client.extraEnv.OPAL_DATA_UPDATER_ENABLED to "True".
     # config: null
 
   broadcastUri: null
@@ -54,6 +54,8 @@ server:
   uvicornWorkers: 4
   replicas: 1
   extraEnv: {}
+  # Import non-sensitive settings from existing ConfigMaps in order, before Secrets.
+  configMaps: []
   # OPAL 0.10 requires credentials. Create this Secret before installing (see README).
   secrets: [opal-server-auth]
   serviceAccount:
@@ -73,6 +75,8 @@ client:
   enabled: true
   port: 7000
   opaPort: 8181
+  # Non-sensitive startup files, keyed by file name. See docs/authorization.md.
+  opaStartupData: {}
   replicas: 1
   # Set to the external OPAL server URL for a client-only installation.
   serverUrl: ""
@@ -84,6 +88,8 @@ client:
     hosts: []
     tls: []
   extraEnv: {}
+  # Import non-sensitive settings from existing ConfigMaps in order, before Secrets.
+  configMaps: []
   # OPAL 0.10 requires credentials. Create this Secret before installing (see README).
   secrets: [opal-client-auth]
   serviceAccount:
