@@ -1,0 +1,2 @@
+# GitHub Linguist treats .github as vendored. These notification scripts are maintained here.
+.github/scripts/*.ts linguist-vendored=false

@@ -2,7 +2,7 @@
   "name": "opal-helm-chart-checks",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.15.0" },
+  "engines": { "node": "26.15.0" },
   "imports": { "#ci/*": "./.github/scripts/*" },
   "packageManager": "pnpm@12.29.0",
   "devDependencies": {
