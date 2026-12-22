@@ -1,27 +1,23 @@
-{{- if .Values.e2e }}
+{{- if and .Values.e2e .Values.server (ne .Values.server.enabled false) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: policy-repo-data
+  name: {{ include "opal.serverName" . }}-policy
 data:
-  upd.sh: |
-    {{- .Files.Get "test/e2e/upd.sh" | nindent 4 }}
-  data.json: |
-    {{- .Files.Get "test/e2e/data.json" | nindent 4 }}
-  rbac.rego: |
-    {{- .Files.Get "test/e2e/rbac.rego" | nindent 4 }}
-{{- end }}
----
-{{- if .Values.client }}
-{{- if .Values.client.opaStartupData }}
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: opa-startup-data
-data:
-  {{- range $name, $value := .Values.client.opaStartupData }}
-  {{ $name }}: |
-    {{ $value |  nindent 4 }}
+  {{- range $file := list "upd.sh" "data.json" "rbac.rego" }}
+  {{ $file }}: |
+    {{- $.Files.Get (printf "test/e2e/%s" $file) | required $file | nindent 4 }}
   {{- end }}
 {{- end }}
+{{- if and .Values.client (ne .Values.client.enabled false) .Values.client.opaStartupData }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "opal.clientName" . }}-startup
+data:
+  {{- range $name, $value := .Values.client.opaStartupData }}
+  {{ $name | quote }}: |
+    {{- $value | nindent 4 }}
+  {{- end }}
 {{- end }}

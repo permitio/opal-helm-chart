@@ -1,0 +1,40 @@
+minimum_prek_version: "0.5.4"
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+    hooks:
+      - id: gitleaks-system
+        alias: gitleaks
+        pass_filenames: false
+  - repo: local
+    hooks:
+      - id: shellcheck
+        name: ShellCheck
+        language: system
+        entry: shellcheck
+        types: [shell]
+      - id: shfmt
+        name: shfmt
+        language: system
+        entry: shfmt -i 2 -ci -d
+        types: [shell]
+      - id: typos
+        name: typos
+        language: system
+        entry: typos --force-exclude
+      - id: actionlint
+        name: actionlint
+        language: system
+        entry: actionlint
+        files: ^\.github/workflows/.*\.ya?ml$
+      - id: zizmor
+        name: zizmor
+        language: system
+        entry: zizmor --offline --persona regular
+        files: ^\.github/workflows/.*\.ya?ml$
+      - id: ci-contract
+        name: CI contract
+        language: system
+        entry: .github/scripts/ci-contract.sh
+        files: ^\.github/
+        pass_filenames: false

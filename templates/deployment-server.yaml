@@ -1,5 +1,7 @@
 {{- if .Values.server }}
-{{- if ne .Values.server.enabled false  }}
+{{- if ne .Values.server.enabled false }}
+{{- $broadcast := include "opal.externalBroadcastUri" . }}
+{{- $hasSecret := or .Values.server.policyRepoSshKey $broadcast }}
 {{- $nm := include "opal.serverName" . | quote }}
 apiVersion: apps/v1
 kind: Deployment
@@ -14,12 +16,29 @@ spec:
       {{- include "opal.serverSelectorLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- $managedPg := and (include "opal.usesPostgres" .)
+          (not (default dict .Values.postgresql).existingSecret) }}
+      {{- if or $managedPg $hasSecret }}
+      annotations:
+        {{- if $managedPg }}
+        checksum/pgsql-secret: {{ include "opal.postgresPassword" . | sha256sum | quote }}
+        {{- end }}
+        {{- if $hasSecret }}
+        {{- $secretPath := print $.Template.BasePath "/secret-envsecrets.yaml" }}
+        checksum/env-secrets: {{ include $secretPath . | sha256sum | quote }}
+        {{- end }}
+      {{- end }}
       labels:
         {{- include "opal.serverLabels" . | nindent 8 }}
         {{- with .Values.server.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- $account := default dict .Values.server.serviceAccount }}
+      automountServiceAccountToken: {{ $account.automount | default false }}
+      {{- if or $account.create $account.name }}
+      serviceAccountName: {{ default (include "opal.serverName" .) $account.name | quote }}
+      {{- end }}
       {{- with .Values.image.server.pullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -50,8 +69,8 @@ spec:
           emptyDir: {}
         - name: policy-repo-data
           configMap:
-            name: policy-repo-data
-            defaultMode: 0755
+            name: {{ include "opal.serverName" . }}-policy
+            defaultMode: 493 # 0755
       {{- else if .Values.openshift.enabled }}
       volumes:
         - name: jwks-dir
@@ -81,10 +100,9 @@ spec:
             - '/bin/sh'
             - '-c'
             - |
-              set -x
               set -e
 
-              git init --bare /opt/e2e/policy-repo.git
+              git init --bare -b master /opt/e2e/policy-repo.git
               git clone /opt/e2e/policy-repo.git /opt/e2e/policy-repo-working
               cp /opt/e2e/policy-repo-data/*.* /opt/e2e/policy-repo-working
               cd /opt/e2e/policy-repo-working
@@ -124,49 +142,56 @@ spec:
             - name: http
               containerPort: {{ .Values.server.port }}
               protocol: TCP
+          {{- $server := .Values.server }}
+          {{- $env := dict
+              "OPAL_POLICY_REPO_URL" $server.policyRepoUrl
+              "OPAL_POLICY_REPO_POLLING_INTERVAL" $server.pollingInterval
+              "OPAL_POLICY_REPO_CLONE_PATH" $server.policyRepoClonePath
+              "OPAL_POLICY_REPO_MAIN_BRANCH" $server.policyRepoMainBranch
+              "UVICORN_PORT" $server.port
+              "UVICORN_NUM_WORKERS" $server.uvicornWorkers
+          }}
+          {{- $sources := $server.dataConfigSources }}
+          {{- if or $sources.external_source_url ($sources.config | default dict).entries }}
+          {{- $_ := set $env "OPAL_DATA_CONFIG_SOURCES" (toRawJson $sources) }}
+          {{- end }}
           env:
-            - name: OPAL_POLICY_REPO_URL
-              value: {{ .Values.server.policyRepoUrl | quote }}
-            - name: OPAL_POLICY_REPO_POLLING_INTERVAL
-              value: {{ .Values.server.pollingInterval | quote }}
-            {{- if .Values.server.policyRepoClonePath }}
-            - name: OPAL_POLICY_REPO_CLONE_PATH
-              value: {{ .Values.server.policyRepoClonePath | quote }}
+            {{- if include "opal.usesPostgres" . }}
+            {{- if hasKey (default dict $server.extraEnv) "OPAL_PGSQL_PASSWORD" }}
+            {{- fail "Use postgresql.existingSecret to configure the PostgreSQL password" }}
             {{- end }}
-            {{- if .Values.server.policyRepoMainBranch }}
-            - name: OPAL_POLICY_REPO_MAIN_BRANCH
-              value: {{ .Values.server.policyRepoMainBranch | quote }}
+            - name: OPAL_PGSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "opal.postgresSecret" . | quote }}
+                  key: password
+            {{- $pg := default dict (default dict .Values.postgresql).extraEnv }}
+            {{- $uri := printf "postgres://%s:$(OPAL_PGSQL_PASSWORD)@%s:5432/%s"
+                (default "postgres" $pg.POSTGRES_USER) (include "opal.pgsqlName" .)
+                (default "postgres" $pg.POSTGRES_DB) }}
+            {{- $_ := set $env "OPAL_BROADCAST_URI" $uri }}
             {{- end }}
-            - name: UVICORN_NUM_WORKERS
-              value: {{ .Values.server.uvicornWorkers | quote }}
-            {{- if or .Values.server.dataConfigSources.external_source_url (and .Values.server.dataConfigSources.config .Values.server.dataConfigSources.config.entries) }}
-            - name: OPAL_DATA_CONFIG_SOURCES
-              value: {{ .Values.server.dataConfigSources | toRawJson | squote }}
-            {{- end}}
-            {{- if .Values.server.broadcastUri }}
-            - name: OPAL_BROADCAST_URI
-              value: {{ .Values.server.broadcastUri | quote }}
-            {{- else if .Values.server.broadcastPgsql }}
-            - name: OPAL_BROADCAST_URI
-              value: 'postgres://postgres:postgres@{{ include "opal.pgsqlName" . }}:5432/postgres'
-            {{- end }}
-            {{- if .Values.server.extraEnv }}
-            {{- range $name, $value := .Values.server.extraEnv }}
-            - name: {{ $name }}
-              value: {{ $value | quote }}
-            {{- end }}
-            {{- end }}
-          {{- if or .Values.server.secrets .Values.server.policyRepoSshKey }}
+            {{- $extra := omit (default dict $server.extraEnv) "OPAL_BROADCAST_URI" }}
+            {{- $settings := dict "role" "server" "defaults" $env "extra" $extra }}
+            {{- include "opal.env" $settings | nindent 12 }}
+          {{- if or .Values.server.secrets $hasSecret }}
           envFrom:
           {{- range $name := .Values.server.secrets }}
             - secretRef:
-                name: {{ $name }}
+                name: {{ $name | quote }}
           {{- end }}
-          {{- if .Values.server.policyRepoSshKey }}
+          {{- if $hasSecret }}
             - secretRef:
                 name: {{ include "opal.envSecretsName" . }}
           {{- end }}
           {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz/started
+              port: http
+            failureThreshold: 60
+            periodSeconds: 5
+            timeoutSeconds: 3
           readinessProbe:
             httpGet:
               path: /healthcheck
@@ -178,7 +203,7 @@ spec:
 
           livenessProbe:
             httpGet:
-              path: /healthcheck
+              path: /healthz/live
               port: http
             failureThreshold: 5
             timeoutSeconds: 10

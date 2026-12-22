@@ -1,0 +1,13 @@
+{{- range $index, $object := .Values.extraObjects }}
+---
+{{- if kindIs "string" $object }}
+{{- $manifest := tpl $object (omit $ "_opalPgPassword") }}
+{{- $resource := fromYaml $manifest }}
+{{- if not (and $resource.apiVersion $resource.kind $resource.metadata.name) }}
+{{- fail (printf "extraObjects[%d] requires apiVersion, kind and metadata.name" $index) }}
+{{- end }}
+{{ $manifest }}
+{{- else }}
+{{ toYaml $object }}
+{{- end }}
+{{- end }}

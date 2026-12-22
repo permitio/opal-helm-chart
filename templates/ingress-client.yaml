@@ -1,0 +1,49 @@
+{{- with .Values.client }}
+{{- if and (ne .enabled false) (default dict .ingress).enabled }}
+{{- if not (semverCompare ">=1.19-0" $.Capabilities.KubeVersion.Version) }}
+{{- fail "client.ingress requires networking.k8s.io/v1 (Kubernetes 1.19 or newer)" }}
+{{- end }}
+{{- $name := include "opal.clientName" $ }}
+{{- $ports := list (int .port) (int .opaPort) }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name | quote }}
+  labels:
+    {{- include "opal.clientLabels" $ | nindent 4 }}
+  {{- with .ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- with .ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- if not .ingress.hosts }}
+    {{- fail "client.ingress.hosts must include a host and paths when ingress is enabled" }}
+    {{- end }}
+    {{- range .ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          {{- $port := default $.Values.client.port .port | int }}
+          {{- if not (has $port $ports) }}
+          {{- fail "client.ingress path port must match client.port or client.opaPort" }}
+          {{- end }}
+          - path: {{ default "/" .path | quote }}
+            pathType: {{ default "Prefix" .pathType }}
+            backend:
+              service:
+                name: {{ $name | quote }}
+                port:
+                  number: {{ $port }}
+          {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}

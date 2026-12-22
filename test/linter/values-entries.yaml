@@ -1,12 +1,8 @@
-imageRegistry: docker.io
-imagePullSecrets: 
-  - name: my_awesome_secret
-
 server:
   dataConfigSources:
     config:
       entries:
-        - url: "111"
-        - url: "222"
+        - url: https://example.com/data/first
+        - url: https://example.com/data/second
 
 client: null

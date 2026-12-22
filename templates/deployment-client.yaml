@@ -1,5 +1,5 @@
 {{- if .Values.client }}
-{{- if ne .Values.client.enabled false  }}
+{{- if ne .Values.client.enabled false }}
 {{- $nm := include "opal.clientName" . | quote }}
 apiVersion: apps/v1
 kind: Deployment
@@ -20,6 +20,11 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- $account := default dict .Values.client.serviceAccount }}
+      automountServiceAccountToken: {{ $account.automount | default false }}
+      {{- if or $account.create $account.name }}
+      serviceAccountName: {{ default (include "opal.clientName" .) $account.name | quote }}
+      {{- end }}
       {{- with .Values.image.client.pullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -48,8 +53,8 @@ spec:
       volumes:
         - name: opa-startup-data
           configMap:
-            name: opa-startup-data
-            defaultMode: 0444
+            name: {{ include "opal.clientName" . }}-startup
+            defaultMode: 292 # 0444
       {{- end }}
       containers:
         - name: opal-client
@@ -70,33 +75,37 @@ spec:
             - name: opa
               containerPort: {{ .Values.client.opaPort }}
               protocol: TCP
+          {{- $opa := dict "addr" (printf "0.0.0.0:%v" .Values.client.opaPort) }}
+          {{- $env := dict
+              "UVICORN_NUM_WORKERS" "1"
+              "UVICORN_PORT" .Values.client.port
+              "OPAL_INLINE_OPA_CONFIG" (toRawJson $opa)
+          }}
+          {{- if ne (int .Values.client.opaPort) 8181 }}
+          {{- $_ := set $env "OPAL_POLICY_STORE_URL"
+              (printf "http://127.0.0.1:%v" .Values.client.opaPort) }}
+          {{- end }}
+          {{- $extra := default dict .Values.client.extraEnv }}
+          {{- if .Values.client.serverUrl }}
+          {{- $_ := set $env "OPAL_SERVER_URL" .Values.client.serverUrl }}
+          {{- else if and .Values.server (ne .Values.server.enabled false) }}
+          {{- $url := printf "http://%s:%v" (include "opal.serverName" .) .Values.server.port }}
+          {{- $_ := set $env "OPAL_SERVER_URL" $url }}
+          {{- $sources := .Values.server.dataConfigSources }}
+          {{- $hasData := or $sources.external_source_url (default dict $sources.config).entries
+              (default dict .Values.server.extraEnv).OPAL_DATA_CONFIG_SOURCES }}
+          {{- if and (not $hasData) (not (hasKey $extra "OPAL_SERVER_URL")) }}
+          {{- $_ := set $env "OPAL_DATA_UPDATER_ENABLED" "False" }}
+          {{- end }}
+          {{- end }}
           env:
-            - name: UVICORN_NUM_WORKERS
-              value: "1"
-          {{- if .Values.server }}
-            {{- if .Values.client.serverUrl }}
-            - name: OPAL_SERVER_URL
-              value: {{ .Values.client.serverUrl | quote }}
-            {{- else }}
-            - name: OPAL_SERVER_URL
-              value: {{ printf "http://%s:%v" (include "opal.serverName" .) .Values.server.port | quote }}
-            {{- end}}
-            {{- if not (or (.Values.server.dataConfigSources.external_source_url) (and .Values.server.dataConfigSources.config .Values.server.dataConfigSources.config.entries) (hasKey .Values.client.extraEnv "OPAL_DATA_UPDATER_ENABLED") ) }}
-            - name: OPAL_DATA_UPDATER_ENABLED
-              value: "False"
-            {{- end }}
-          {{- end }}
-          {{- if .Values.client.extraEnv }}
-          {{- range $name, $value := .Values.client.extraEnv }}
-            - name: {{ $name }}
-              value: {{ $value | quote }}
-          {{- end }}
-          {{- end }}
+            {{- $settings := dict "role" "client" "defaults" $env "extra" $extra }}
+            {{- include "opal.env" $settings | nindent 12 }}
           {{- if .Values.client.secrets }}
           envFrom:
           {{- range $name := .Values.client.secrets }}
             - secretRef:
-                name: {{ $name }}
+                name: {{ $name | quote }}
           {{- end }}
           {{- end }}
           {{- if .Values.client.opaStartupData }}

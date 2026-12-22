@@ -1,36 +1,190 @@
-name: CI
+name: Chart checks
 
 on:
   pull_request:
-    branches:
-      - master
   push:
-    branches:
-      - master
+    branches: [master]
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: chart-ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
 
 jobs:
-  ci_job:
-    name: Continous integration
-    runs-on: ubuntu-latest
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v2
-      - uses: azure/setup-helm@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "3.19.0"
-      - name: helm lint
+          persist-credentials: false
+      - name: Install lint tools
+        run: .github/scripts/ci-tools.sh prek shellcheck shfmt typos actionlint zizmor gitleaks yq
+      - name: Run contributor hooks
         run: |
-          jq --version
-          ./test/linter/test.sh
-      - name: start k8s with k3d
-        uses: AbsaOSS/k3d-action@v2.4.0
+          prek run --all-files --verbose --color never 2>&1 | tee "$RUNNER_TEMP/hooks.log"
+          for id in gitleaks-system shellcheck shfmt typos actionlint zizmor ci-contract; do
+            grep -F -- "hook id: $id" "$RUNNER_TEMP/hooks.log"
+          done
+      - name: Audit workflows with online checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --persona regular .github/workflows/
+      - name: Review dependency changes
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          cluster-name: "opal"
-          use-default-registry: false
-          args: >-
-            --config ./test/e2e/k3d.yaml
-      - name: deploy opal
+          fail-on-severity: high
+
+  secret-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: .github/scripts/ci-tools.sh gitleaks
+      - name: Scan each PR commit
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          ./test/e2e/deploy.sh
-      - name: e2e test
+          range="${BASE_SHA:?}..${HEAD_SHA:?}"
+          count=$(git rev-list --count "$range")
+          echo "Scanning $count commits"
+          test "$count" -gt 0
+          gitleaks git --redact --no-banner --log-opts="$range"
+      - name: Scan the checked-out source
+        run: gitleaks dir --redact --no-banner .
+
+  chart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [helm3, helm4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - env:
+          VERSION: ${{ matrix.version }}
+        run: .github/scripts/ci-tools.sh "$VERSION" yq
+      - name: Lint and compare rendering snapshots
+        run: test/linter/test.sh
+      - name: Test chart behavior
+        run: test/render/test.sh
+      - name: Exercise package and image gates offline
         run: |
-          ./test/e2e/test.sh
+          .github/scripts/release-test.sh
+          .github/scripts/ci-scan-test.sh
+      - name: Compare public values with PR base
+        if: github.event_name == 'pull_request' && matrix.version == 'helm3'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: .github/scripts/ci-schema.sh
+
+  notifications:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/ci-tools.sh node yq
+      - run: .github/scripts/check-slack.sh
+
+  chart-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: .github/scripts/ci-tools.sh helm3 yq trivy
+      - name: Scan rendered images
+        env:
+          SCAN_BASE_SHA: >-
+            ${{ github.event.pull_request.base.sha ||
+            (github.ref == 'refs/heads/master' && github.event.before) || '' }}
+        run: .github/scripts/ci-scan.sh
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/ci-tools.sh helm3 k3d
+      - name: Test policy updates in a disposable cluster
+        run: |
+          trap 'k3d cluster delete opal' EXIT
+          k3d cluster create --config test/e2e/k3d.yaml --timeout 3m
+          test/e2e/deploy.sh
+          test/e2e/test.sh
+
+  ci:
+    name: CI
+    if: always()
+    needs: [audit, secret-scan, chart, notifications, chart-scan, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<<"$RESULTS"
+
+  notify:
+    needs: ci
+    if: >-
+      always() && github.repository == 'permitio/opal-helm-chart' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      needs.ci.result != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Report a failed or cancelled master build
+        if: always()
+        env:
+          WEBHOOK: ${{ secrets.PERMITIO_RND_SLACK_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [[ ! $WEBHOOK =~ ^https://hooks\.slack\.com/services/[A-Za-z0-9_/-]+$ ]]; then
+            echo "::error::Configure the R&D Slack webhook."
+            exit 1
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          jq -n --arg run "$url" \
+            '{text: ("OPAL Helm chart CI did not pass on master. <" + $run + "|View run>"),
+              unfurl_links: false, unfurl_media: false}' >"$RUNNER_TEMP/ci.json"
+          printf 'url = "%s"\n' "$WEBHOOK" | curl --config - --fail --silent --show-error \
+            --max-time 10 --retry 2 --header 'Content-Type: application/json' \
+            --data-binary "@$RUNNER_TEMP/ci.json" >/dev/null
