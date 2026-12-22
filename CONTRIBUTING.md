@@ -1,0 +1,60 @@
+# Contributing
+
+Start from `master` and use a feature branch. Include a rendered example and a regression
+test for changes to the chart. Explain any change to defaults or an existing installation.
+
+## Check a change
+
+Use the tools in [.tool-versions](.tool-versions), plus Git, Bash, jq, npm and kubectl.
+The workflow tests use Mike Farah's yq. Node runs the notification tests without a webhook.
+The package manager installs only the pinned development tools for formatting and type checks.
+
+```sh
+prek install
+prek run --all-files
+test/linter/test.sh
+test/render/test.sh
+.github/scripts/ci-scan-test.sh
+.github/scripts/check-slack.sh
+.github/scripts/release-test.sh
+```
+
+Run `UPDATE_SNAPSHOTS=1 test/linter/test.sh` after an intentional render change.
+Inspect the diff for each affected installation before committing it. Check both Helm versions
+listed in [.github/scripts/ci-tools.lock](.github/scripts/ci-tools.lock).
+Run `node .github/scripts/slack-previews.ts` to render local examples. Keep previews out of Git.
+
+## Exercise a policy update
+
+In a disposable k3d cluster with Docker running, use the following commands. The cluster
+name `opal` must be unused. Confirm that kubectl targets `k3d-opal` before deploying.
+
+```sh
+k3d cluster create --config test/e2e/k3d.yaml --timeout 3m
+kubectl config current-context
+test/e2e/deploy.sh
+test/e2e/test.sh
+k3d cluster delete opal
+```
+
+The test seeds an in-cluster Git repository, checks the data through OPA, pushes a change and
+waits for the client to apply it. Keep `e2e` disabled in normal installations.
+
+## Security and publishing
+
+Pin external Actions by full commit and tools by checksum. Run
+`.github/scripts/ci-scan.sh` for a full scan of the default images. The weekly workflow
+reports image vulnerabilities and secret scan results. Keep scanner output containing
+credentials private. Follow [the security policy](SECURITY.md) for a real finding.
+
+The release workflow accepts numeric `X.Y.Z` tags on commits reachable from `master`.
+Publishing requires environment approval. A normal pull request never publishes a chart.
+The workflow checks the archive and repository index, publishes to GitHub Pages and verifies
+a fresh download. To verify a release produced by this workflow, set `version` to its tag and run
+
+```sh
+helm pull permitio/opal --version "$version"
+gh attestation verify "opal-$version.tgz" --repo permitio/opal-helm-chart
+gh attestation verify "opal-$version.tgz" --repo permitio/opal-helm-chart \
+  --predicate-type https://cyclonedx.org/bom
+```

@@ -1,81 +1,159 @@
-<p  align="center">
- <img src="https://i.ibb.co/BGVBmMK/opal.png" height=100 alt="opal" border="0" />
-</p>
-<h2 align="center">
-OPAL Helm Chart for Kubernetes
-</h2>
+# OPAL Helm chart
 
-OPAL is an administration layer for Open Policy Agent (OPA), detecting changes to both policy and policy data in realtime and pushing live updates to your agents.
+[![Chart checks](https://github.com/permitio/opal-helm-chart/actions/workflows/master.yaml/badge.svg)](https://github.com/permitio/opal-helm-chart/actions/workflows/master.yaml)
+[![Latest release](https://img.shields.io/github/v/release/permitio/opal-helm-chart)](https://github.com/permitio/opal-helm-chart/releases)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-OPAL brings open-policy up to the speed needed by live applications. As your application state changes (whether it's via your APIs, DBs, git, S3 or 3rd-party SaaS services), OPAL will make sure your services are always in sync with the authorization data and policy they need (and only those they need).
+Use [OPAL](https://github.com/permitio/opal) to keep Kubernetes workloads in sync with changes
+to policy and data. OPAL Server watches a Git repository. OPAL Client receives updates and loads
+them into its embedded Open Policy Agent (OPA). Your application queries OPA on port `8181`.
 
-[Check out OPAL main repo here.](https://github.com/permitio/opal)
+[OPAL documentation](https://docs.opal.ac/) · [Chart versions](https://permitio.github.io/opal-helm-chart/index.yaml) · [Values](values.yaml) · [Schema](values.schema.json)
 
-### Installation
+## Install a published version
 
-OPAL Helm chart could be installed only with [Helm 3](https://helm.sh/docs/).
-The chart is published to public Helm repository, [hosted on GitHub itself](https://permitio.github.io/opal-helm-chart/). It's recommended to install OPAL into a dedicated namespace.
+Use Helm and kubectl with a Kubernetes cluster. Check the values for your chosen version first.
+The configuration below describes this checkout and may include features awaiting publication.
 
-Add Helm repository
-
-```
+```sh
 helm repo add permitio https://permitio.github.io/opal-helm-chart
-helm repo update
+helm repo update permitio
+helm search repo permitio/opal --versions
+helm show values permitio/opal
+helm upgrade --install opal permitio/opal --namespace opal --create-namespace --wait
 ```
 
-Install the latest version
+To try the current source, run these commands from the repository root in a test cluster.
 
-```
-helm install --create-namespace -n opal-ns opal permitio/opal
-```
-
-Search for all available versions
-
-```
-helm search repo opal --versions
+```sh
+helm lint . --strict
+helm upgrade --install opal . --namespace opal --create-namespace --wait
+helm test opal --namespace opal --logs
 ```
 
-### Deploy OPAL to your Kubernetes cluster
+The default install tracks an example policy repository. Verify that the client is ready,
+then forward the OPA port to your machine.
 
-Install specific version (with default configuration):
-
-```
-helm install --create-namespace -n opal-ns --version x.x.x opal permitio/opal
-```
-
-Install specific version (with custom configuration provided as YAML):
-
-```
-helm install -f myvalues.yaml --create-namespace -n opal-ns --version x.x.x opal permitio/opal
+```sh
+kubectl get pods -n opal
+kubectl port-forward -n opal service/opal-client 8181:8181
 ```
 
-`myvalues.yaml` must conform to the [json schema](https://raw.githubusercontent.com/permitio/opal-helm-chart/master/values.schema.json).
+In another terminal, run `curl -fsS http://127.0.0.1:8181/health`. A healthy agent returns HTTP 200.
+Use `curl -fsS http://127.0.0.1:8181/v1/policies` to inspect the policies it loaded.
+To remove the release, run `helm uninstall opal -n opal`.
 
-### Verify installation
+## Connect your policy repository
 
-OPAL Client should populate embedded OPA instance with polices and data from configured Git repository.
-To validate it - one could create port-forwarding to OPAL client Pod. Port 8181 is the embedded OPA agent.
+Save the settings you need in `values.local.yaml`. Run
+`helm upgrade --install opal . -n opal -f values.local.yaml --wait` to apply them.
 
+```yaml
+server:
+  policyRepoUrl: https://github.com/your-org/policies
+  policyRepoMainBranch: main
+  pollingInterval: 30
 ```
-kubectl port-forward -n opal-ns service/opal-client 8181:8181
+
+The chart omits `OPAL_POLICY_REPO_MAIN_BRANCH` when `server.policyRepoMainBranch` is unset.
+OPAL Server 0.9.9 then watches **master**. Set the branch explicitly when your repository uses
+`main` or another name.
+
+| Setting | Behavior |
+| --- | --- |
+| `server.dataConfigSources.config.entries` | Static [data sources](https://docs.opal.ac/getting-started/running-opal/run-opal-server/data-sources). The local client disables its data updater when no sources are configured. |
+| `server.dataConfigSources.external_source_url` | Fetch the source configuration from an endpoint. |
+| `server.extraEnv`, `client.extraEnv` | Set individual environment variables. Explicit entries override generated values. |
+| `server.secrets`, `client.secrets` | Import environment variables from a list of existing Kubernetes Secret names. Explicit environment entries take priority. |
+| `server.enabled`, `client.enabled` | Set either to `false` to deploy the other component on its own. |
+| `server.securityContext`, `client.securityContext` | Set pod security options. Use `containerSecurityContext` for the container. Explicit settings take precedence over OpenShift defaults. |
+| `image.server`, `image.client`, `image.pgsql` | Override the registry, repository, tag or SHA-256 digest. A custom tag or repository needs its own digest to stay pinned. |
+
+### Connect a client to another server
+
+```yaml
+server:
+  enabled: false
+client:
+  serverUrl: https://opal.example.org
+  secrets:
+    - opal-client-auth
+  serviceAccount:
+    create: true
+    name: opal-reader
+    automount: false
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
 ```
 
-Then, open http://localhost:8181/v1/data/ in your browser to check OPA data document state.
+Create `opal-client-auth` in the same namespace first. Use a trusted server certificate.
+Both components support `serviceAccount.create`, `name`, `annotations` and `automount`.
+To reuse an account, set `name` and leave `create` false. No RBAC permissions are granted.
+Enable token mounting only if the workload needs to call the Kubernetes API.
 
-### Important Configuration
+### Route traffic through an Ingress
 
-This is not a comprehensive list, but includes the main variables you have to think about
+Client ingress is off by default. It needs Kubernetes 1.19 or later, an ingress controller and,
+for TLS, a certificate Secret. This example routes to the client on port `7000`.
 
-| Variable                                       | Description                                                                                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `server.policyRepoUrl`                         | Git repository holding policy code (& optionally policy data) to be tracked by OPAL                                                              |
-| `server.dataConfigSources`                     | Data sources to be published to clients (and their managed OPAs)                                                                                 |
-| `server.dataConfigSources.config.entries`      | Static list of data source entries (See [OPAL Docs](https://docs.opal.ac/getting-started/running-opal/run-opal-server/data-sources))             |
-| `server.dataConfigSources.external_source_url` | URL to dynamically fetch data sources entries from (See [OPAL Docs](https://docs.opal.ac/tutorials/configure_external_data_sources))             |
-| `server.broadcastUri`                          | Backend for broadcasting updates across multiple opal-server processes (necessary if either `server.uvicornWorkers` or `server.replicas` is > 1) |
-| `server.uvicornWorkers`                        | Count of gunicorn workers (/processes) per opal-server replica                                                                                   |
-| `server.replicas`                              | opal-server's deployment replica count                                                                                                           |
-| `server.extraEnv`                              | Extra configuration for opal-server (see [OPAL Docs](https://docs.opal.ac/tutorials/configure_opal))                                             |
-| `client.extraEnv`                              | Extra configuration for opal-server [OPAL Docs](https://docs.opal.ac/tutorials/configure_opal)                                                   |
+```yaml
+client:
+  ingress:
+    enabled: true
+    className: internal
+    hosts:
+      - host: opal.internal.example.org
+        paths:
+          - path: /
+            pathType: Prefix
+            port: 7000
+    tls:
+      - hosts: [opal.internal.example.org]
+        secretName: opal-tls
+```
 
-**Note:** If you leave `server.dataConfigSources` with no entries - The chart would automatically set `OPAL_DATA_UPDATER_ENABLED: False` in `client.extraEnv` so client won't report an unhealthy state.
+The backend port must match `client.port` or `client.opaPort`. Routing to `8181` exposes the OPA
+API, including policy and data operations. Restrict network access and enforce authentication
+before exposing either API. TLS at the controller only protects traffic up to that controller.
+
+### Include other Kubernetes objects
+
+Use `extraObjects` for manifests owned by the same release. A map is used as written.
+A YAML string is evaluated as a Helm template with the full chart context.
+Only accept templates from trusted maintainers. They can access cluster resources through `lookup`.
+
+```yaml
+extraObjects:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: policy-settings
+    data:
+      region: west
+  - |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: {{ .Release.Name }}-metadata
+    data:
+      namespace: {{ .Release.Namespace | quote }}
+```
+
+## Plan an upgrade
+
+- This checkout changes the default OPAL version from 0.7.12 to 0.9.9. Test your policies and
+  [OPAL configuration](https://docs.opal.ac/tutorials/configure_opal) before upgrading.
+- The built-in PostgreSQL instance is an ephemeral broadcast backend. Helm generates a password
+  on install and reuses the owned Secret on upgrade. Offline renders cannot look up that Secret.
+  For GitOps, set `postgresql.existingSecret` to a Secret with a URL-safe `password` key.
+  Migrate overrides of `POSTGRES_PASSWORD` or `OPAL_PGSQL_PASSWORD` to that Secret first.
+- For a shared external backend set `server.broadcastPgsql: false` and provide
+  `OPAL_BROADCAST_URI` through `server.secrets`. Setting `server.broadcastUri` also disables
+  the built-in database. Values and rendered Secrets are stored in Helm release history.
+- Service account tokens are no longer mounted by default. Review any workload that uses the
+  Kubernetes API and set `serviceAccount.automount: true` only for that component.
+
+See [Contributing](CONTRIBUTING.md) for local checks and artifact verification.
+Report security issues [privately](SECURITY.md). Licensed under [Apache 2.0](LICENSE).
