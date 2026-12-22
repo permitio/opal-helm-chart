@@ -21,17 +21,19 @@ image:
     tag: alpine
 
 server:
+  enabled: true
   port: 7002
   policyRepoUrl: "https://github.com/permitio/opal-example-policy-repo"
   policyRepoSshKey: null
   policyRepoClonePath: null
+  # Leave unset to use OPAL's default (master). Set to main for a repository using main.
   policyRepoMainBranch: null
   pollingInterval: 30
   dataConfigSources:
     # Option #1 - No data sources
     config:
       entries: []
-    
+
     # Option #2 - Dynamically get data sources
     # external_source_url: "https://your-api.com/path/to/api/endpoint"
 
@@ -42,16 +44,22 @@ server:
     #     topics: ["policy_data"]
     #     dst_path: "/static"
 
-    # Option #4 - Leave config empty and instead supply using the OPAL_DATA_CONFIG_SOURCES environment variable through env or secret
+    # Option #4 - Set OPAL_DATA_CONFIG_SOURCES via extraEnv or secrets instead.
     # config: null
 
   broadcastUri: null
   broadcastPgsql: true
   uvicornWorkers: 4
   replicas: 1
-  extraEnv: {
-    # "CUSTOM_ENV_VAR": "VALUE"
-  }
+  extraEnv: {}
+  # Existing Secret names to import as environment variables.
+  secrets: []
+  serviceAccount:
+    create: false
+    # An empty name selects the namespace default or a release-scoped name when creating.
+    name: ""
+    annotations: {}
+    automount: false
   securityContext: {}
   containerSecurityContext: {}
   podLabels: {}
@@ -60,12 +68,28 @@ server:
   affinity: {}
 
 client:
+  enabled: true
   port: 7000
   opaPort: 8181
   replicas: 1
-  # If you need to specify a custom hostname for the opal-sever, configure the serverUrl property
-  # serverUrl: http://custom-hostname-for-opal:opal-port
+  # Set to the external OPAL server URL for a client-only installation.
+  serverUrl: ""
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    # Supply hosts with paths. Each path defaults to the client port, never the OPA port.
+    hosts: []
+    tls: []
   extraEnv: {}
+  # Existing Secret names to import as environment variables.
+  secrets: []
+  serviceAccount:
+    create: false
+    # An empty name selects the namespace default or a release-scoped name when creating.
+    name: ""
+    annotations: {}
+    automount: false
   securityContext: {}
   containerSecurityContext: {}
   podLabels: {}
@@ -74,8 +98,14 @@ client:
   affinity: {}
 
 postgresql:
+  # Name of a Secret containing a URL-safe 'password'. Set this for offline GitOps renders.
+  # When empty, Helm generates a password and reuses the installed Secret on upgrade.
+  existingSecret: ""
   securityContext: {}
   containerSecurityContext: {}
   extraEnv: {}
 
 broadcastReplicas: 1
+
+# Kubernetes objects or trusted YAML strings evaluated as Helm templates.
+extraObjects: []

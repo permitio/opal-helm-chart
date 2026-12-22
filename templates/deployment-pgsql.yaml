@@ -1,5 +1,5 @@
-{{- if .Values.server }}
-{{- if and .Values.server.broadcastPgsql (not .Values.server.broadcastUri) }}
+{{- if include "opal.usesPostgres" . }}
+{{- $pg := default dict .Values.postgresql }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,14 +16,15 @@ spec:
       labels:
         {{- include "opal.pgsqlLabels" . | nindent 8 }}
     spec:
-      {{- with .Values.image.client.pullSecrets }}
+      automountServiceAccountToken: false
+      {{- with .Values.image.pgsql.pullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if or .Values.openshift.enabled .Values.postgresql.securityContext }}
+      {{- if or .Values.openshift.enabled $pg.securityContext }}
       securityContext:
-        {{- if .Values.postgresql.securityContext }}
-        {{- toYaml .Values.postgresql.securityContext | nindent 8 }}
+        {{- if $pg.securityContext }}
+        {{- toYaml $pg.securityContext | nindent 8 }}
         {{- else if .Values.openshift.enabled }}
         {{- toYaml .Values.openshift.securityContext | nindent 8 }}
         {{- end }}
@@ -37,10 +38,10 @@ spec:
         - name: pgsql
           image: {{ include "opal.pgsqlImage" . | quote }}
           imagePullPolicy: IfNotPresent
-          {{- if or .Values.openshift.enabled .Values.postgresql.containerSecurityContext }}
+          {{- if or .Values.openshift.enabled $pg.containerSecurityContext }}
           securityContext:
-            {{- if .Values.postgresql.containerSecurityContext }}
-            {{- toYaml .Values.postgresql.containerSecurityContext | nindent 12 }}
+            {{- if $pg.containerSecurityContext }}
+            {{- toYaml $pg.containerSecurityContext | nindent 12 }}
             {{- else if .Values.openshift.enabled }}
             {{- toYaml .Values.openshift.containerSecurityContext | nindent 12 }}
             {{- end }}
@@ -54,22 +55,18 @@ spec:
             - name: pgsql
               containerPort: 5432
               protocol: TCP
+          {{- $env := dict "POSTGRES_DB" "postgres" "POSTGRES_USER" "postgres" }}
+          {{- if .Values.openshift.enabled }}
+          {{- $_ := set $env "PGDATA" "/var/lib/postgresql/data/pgdata" }}
+          {{- end }}
+          {{- if hasKey (default dict $pg.extraEnv) "POSTGRES_PASSWORD" }}
+          {{- fail "Use postgresql.existingSecret to configure the PostgreSQL password" }}
+          {{- end }}
           env:
-            - name: POSTGRES_DB
-              value: postgres
-            - name: POSTGRES_USER
-              value: postgres
             - name: POSTGRES_PASSWORD
-              value: postgres
-            {{- if .Values.openshift.enabled }}
-            - name: PGDATA
-              value: "/var/lib/postgresql/data/pgdata"
-            {{- end }}
-            {{- if .Values.postgresql.extraEnv }}
-            {{- range $name, $value := .Values.postgresql.extraEnv }}
-            - name: {{ $name }}
-              value: {{ $value | quote }}
-            {{- end }}
-            {{- end }}
-{{- end }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "opal.postgresSecret" . | quote }}
+                  key: password
+            {{- include "opal.env" (dict "defaults" $env "extra" $pg.extraEnv) | nindent 12 }}
 {{- end }}

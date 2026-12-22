@@ -1,5 +1,4 @@
-{{- if .Values.server }}
-{{- if and .Values.server.broadcastPgsql (not .Values.server.broadcastUri) }}
+{{- if include "opal.usesPostgres" . }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -15,5 +14,4 @@ spec:
       protocol: TCP
   selector:
     {{- include "opal.pgsqlSelectorLabels" . | nindent 4 }}
-{{- end }}
 {{- end }}

@@ -1,25 +1,28 @@
-{{- define "opal.serverName" -}}
-{{- if eq .Release.Name .Chart.Name }}
-{{- printf "%s-server" .Release.Name  }}
-{{- else }}
-{{- printf "%s-%s-server" .Release.Name .Chart.Name }}
+{{/* Keep the role suffix and avoid collisions for long Helm release names. */}}
+{{- define "opal.resourceName" -}}
+{{- $base := .root.Release.Name -}}
+{{- if ne $base .root.Chart.Name -}}
+{{- $base = printf "%s-%s" $base .root.Chart.Name -}}
 {{- end -}}
+{{- $name := printf "%s-%s" $base .role -}}
+{{- if gt (len $name) 63 -}}
+{{- $length := sub 53 (len .role) | int -}}
+{{- $prefix := trunc $length $base | trimSuffix "-" -}}
+{{- $name = printf "%s-%s-%s" $prefix (sha256sum $base | trunc 8) .role -}}
+{{- end -}}
+{{- $name -}}
+{{- end -}}
+
+{{- define "opal.serverName" -}}
+{{- include "opal.resourceName" (dict "root" . "role" "server") -}}
 {{- end -}}
 
 {{- define "opal.clientName" -}}
-{{- if eq .Release.Name .Chart.Name }}
-{{- printf "%s-client" .Release.Name  }}
-{{- else }}
-{{- printf "%s-%s-client" .Release.Name .Chart.Name }}
-{{- end -}}
+{{- include "opal.resourceName" (dict "root" . "role" "client") -}}
 {{- end -}}
 
 {{- define "opal.pgsqlName" -}}
-{{- if eq .Release.Name .Chart.Name }}
-{{- printf "%s-pgsql" .Release.Name  }}
-{{- else }}
-{{- printf "%s-%s-pgsql" .Release.Name .Chart.Name }}
-{{- end -}}
+{{- include "opal.resourceName" (dict "root" . "role" "pgsql") -}}
 {{- end -}}
 
 {{- define "opal.serverImage" -}}
@@ -35,11 +38,7 @@
 {{- end -}}
 
 {{- define "opal.envSecretsName" -}}
-{{- if eq .Release.Name .Chart.Name }}
-{{- printf "%s-env-secrets" .Release.Name  }}
-{{- else }}
-{{- printf "%s-%s-env-secrets" .Release.Name .Chart.Name }}
-{{- end -}}
+{{- include "opal.resourceName" (dict "root" . "role" "env-secrets") -}}
 {{- end -}}
 
 {{- define "opal.clientSelectorLabels" -}}
@@ -80,4 +79,3 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | quote }}
 {{ include "opal.pgsqlSelectorLabels" . }}
 {{- end -}}
-

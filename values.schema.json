@@ -4,6 +4,73 @@
   "title": "OPAL Helm values",
 
   "definitions": {
+    "Annotations": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "ServiceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean", "default": false },
+        "name": { "type": "string", "default": "" },
+        "annotations": { "$ref": "#/definitions/Annotations" },
+        "automount": { "type": "boolean", "default": false }
+      }
+    },
+    "IngressPath": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "pattern": "^/", "default": "/" },
+        "pathType": {
+          "enum": ["Prefix", "Exact", "ImplementationSpecific"],
+          "default": "Prefix"
+        },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    },
+    "Ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "className": { "type": "string", "default": "" },
+        "annotations": { "$ref": "#/definitions/Annotations" },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["host", "paths"],
+            "properties": {
+              "host": { "type": "string", "minLength": 1 },
+              "paths": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "#/definitions/IngressPath" }
+              }
+            }
+          }
+        },
+        "tls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["secretName", "hosts"],
+            "properties": {
+              "secretName": { "type": "string", "minLength": 1 },
+              "hosts": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
     "DataSourceEntry": {
       "type": "object", "title": "DataSourceEntry", "additionalProperties": true,
       "properties": {
@@ -52,6 +119,29 @@
 
   "type": "object", "required": ["image"],
   "properties": {
+    "extraObjects": {
+      "type": "array",
+      "title": "Additional resources, as Kubernetes objects or trusted Helm templates",
+      "default": [],
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "required": ["apiVersion", "kind", "metadata"],
+            "properties": {
+              "apiVersion": { "type": "string", "minLength": 1 },
+              "kind": { "type": "string", "minLength": 1 },
+              "metadata": {
+                "type": "object",
+                "required": ["name"],
+                "properties": { "name": { "type": "string", "minLength": 1 } }
+              }
+            }
+          }
+        ]
+      }
+    },
     "openshift": {
       "type": "object",
       "title": "OpenShift compatibility settings",
@@ -153,6 +243,7 @@
       "properties": {
         "securityContext": { "$ref": "#/definitions/SecurityContext" },
         "containerSecurityContext": { "$ref": "#/definitions/ContainerSecurityContext" },
+        "serviceAccount": { "$ref": "#/definitions/ServiceAccount" },
         "enabled": {
           "type": "boolean", "title": "enable server", "default": true
         },
@@ -170,7 +261,10 @@
           "type": ["null", "string"], "title": "policy clone path","default": null
         },
         "policyRepoMainBranch": {
-          "type": ["null", "string"], "title": "policy main branch","default": null
+          "type": ["null", "string"],
+          "title": "Policy repository branch",
+          "description": "Sets OPAL_POLICY_REPO_MAIN_BRANCH. OPAL defaults to master when omitted.",
+          "default": null
         },
         "pollingInterval": {
           "type": "integer", "title": "polling interval (sec)", "default": 30
@@ -196,9 +290,9 @@
         },
         "secrets": {
           "type": "array",
-          "title": "name of a kubernetes secret from where to fetch secret environment variables.",
-          "default": null,
-          "items": { "type": "string" }
+          "title": "Secret names to import as environment variables",
+          "default": [],
+          "items": { "type": "string", "minLength": 1 }
         },
         "resources": {
           "type": "object",
@@ -239,6 +333,7 @@
       "properties": {
         "securityContext": { "$ref": "#/definitions/SecurityContext" },
         "containerSecurityContext": { "$ref": "#/definitions/ContainerSecurityContext" },
+        "serviceAccount": { "$ref": "#/definitions/ServiceAccount" },
         "enabled": {
           "type": "boolean", "title": "enable client", "default": true
         },
@@ -257,15 +352,16 @@
         "opaStartupData": {
           "type": "object", "title": "client startup data for embedded opa", "default": null
         },
+        "ingress": { "$ref": "#/definitions/Ingress" },
         "serverUrl": {
           "type": "string",
           "title": "opal server url for client to connect to"
         },
         "secrets": {
           "type": "array",
-          "title": "name of a kubernetes secret from where to fetch secret environment variables.",
-          "default": null,
-          "items": { "type": "string" }
+          "title": "Secret names to import as environment variables",
+          "default": [],
+          "items": { "type": "string", "minLength": 1 }
         },
         "resources": {
           "type": "object",
@@ -305,6 +401,11 @@
       "additionalProperties": false,
       "title": "PostgreSQL settings",
       "properties": {
+        "existingSecret": {
+          "type": "string",
+          "description": "Name of an existing Secret with a URL-safe password in key password.",
+          "default": ""
+        },
         "securityContext": { "$ref": "#/definitions/SecurityContext" },
         "containerSecurityContext": { "$ref": "#/definitions/ContainerSecurityContext" },
         "extraEnv": {
