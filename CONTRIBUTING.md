@@ -61,6 +61,18 @@ and the contents of chart archives in the history of `gh-pages`. The code scanni
 uses Git commit or archive blob IDs instead of filenames and excludes source snippets.
 Keep scanner output containing credentials private. Follow [the security policy](SECURITY.md) for a real finding.
 
+Pull requests, pushes and release archives block every fixable HIGH or CRITICAL finding
+except the two reviewed pip SBOM records in
+[PER-22014](https://linear.app/permit/issue/PER-22014). In these OPAL images, pip vendors
+[only pkg_resources](https://github.com/pypa/pip/issues/14318#issuecomment-5716313854)
+from setuptools 70.3.0. The installed distribution is 84.2.1. The vendored subset lacks
+the package index code affected by
+[CVE-2025-47273](https://github.com/advisories/GHSA-5rjg-fvgr-3xxf).
+The [matcher](.github/scripts/image-findings.jq) requires the exact client or server digest
+and package evidence. The [gate](.github/scripts/ci-scan.sh) enforces the UTC cutoff.
+Weekly reports retain the original findings. Remove the exception when it stops matching.
+Do not carry it forward to new images.
+
 The release workflow accepts numeric `X.Y.Z` tags on commits reachable from `master`.
 Publishing requires environment approval. A normal pull request never publishes a chart.
 The workflow checks the archive and repository index, publishes to GitHub Pages and verifies

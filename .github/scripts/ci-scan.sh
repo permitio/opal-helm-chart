@@ -18,7 +18,7 @@ scan() {
     else .[] | @tsv end
   ' >"$dir/containers.tsv"
   while IFS=$'\t' read -r name image; do
-    if [[ "$dir" != "$tmp/base" && ! $image =~ ^[^@]+@sha256:[a-f0-9]{64}$ ]]; then
+    if [[ ! $image =~ ^[^@]+@sha256:[a-f0-9]{64}$ ]]; then
       echo "Expected an immutable SHA-256 digest for $name: $image" >&2
       exit 2
     fi
@@ -44,46 +44,47 @@ scan() {
       echo "Incomplete or mismatched Trivy report for $name" >&2
       exit 2
     }
-    jq -r --arg name "$name" '
-      .Results[].Vulnerabilities[]? |
-      [$name, .PkgName, .VulnerabilityID, .Severity] | @tsv
-    ' "$report" >>"$dir/findings.tsv"
   done <"$dir/containers.tsv"
   test "$index" -ge 4
-  LC_ALL=C sort -u "$dir/findings.tsv" >"$dir/unique.tsv"
 }
 
 chart=${1:-.}
-# Only source checkouts use comparison or reporting mode. Check every finding in archives.
+expires=2027-02-06
+dir=$tmp
+# Weekly scans report every finding. Archives always enforce the full gate.
 if [[ -d $chart && -n ${SCAN_REPORT_DIR:-} ]]; then
-  scan "$chart" "$SCAN_REPORT_DIR"
-  exit 0
+  dir=$SCAN_REPORT_DIR
 fi
-
-# Compare the actual PR and base renders with the same vulnerability database.
-# Tag builds have no baseline and must pass the full gate.
-scan "$chart" "$tmp/head"
-mkdir -p "$tmp/base"
-touch "$tmp/base/unique.tsv"
-if [[ -d $chart && -n ${SCAN_BASE_SHA:-} ]]; then
-  [[ $SCAN_BASE_SHA =~ ^[a-f0-9]{40}$ ]]
-  mkdir "$tmp/chart"
-  git archive --format=tar "$SCAN_BASE_SHA" | tar -xf - -C "$tmp/chart"
-  scan "$tmp/chart" "$tmp/base"
-fi
-LC_ALL=C comm -23 "$tmp/head/unique.tsv" "$tmp/base/unique.tsv" >"$tmp/blocking"
+scan "$chart" "$dir"
+today=$(date -u +%F)
+[[ $today =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+index=0
+while IFS=$'\t' read -r name _; do
+  index=$((index + 1))
+  jq -r --arg name "$name" --arg today "$today" --arg expires "$expires" \
+    -f .github/scripts/image-findings.jq "$dir/image-$index.json" >>"$dir/findings.tsv"
+done <"$dir/containers.tsv"
+awk -F '\t' '$6 != "accepted" || ++seen[$1] > 1' "$dir/findings.tsv" >"$tmp/blocking"
+accepted=$(awk -F '\t' '$6 == "accepted" {print $1}' "$dir/findings.tsv" | paste -sd, -)
 {
   echo '### Fixable high and critical image findings'
-  echo "Total $(wc -l <"$tmp/head/unique.tsv"), blocking $(wc -l <"$tmp/blocking")"
+  echo "Total $(wc -l <"$dir/findings.tsv"), blocking $(wc -l <"$tmp/blocking")"
+  echo "PER-22014 · pip SBOM false positives expire $expires at 00:00 UTC"
   echo
-  sed 's/^/    /' "$tmp/head/unique.tsv"
+  sed 's/^/    /' "$dir/findings.tsv"
 } >"$tmp/summary"
 cat "$tmp/summary"
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   cat "$tmp/summary" >>"$GITHUB_STEP_SUMMARY"
 fi
+if [[ $dir != "$tmp" ]]; then
+  if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    printf 'pip_expires=%s\npip_accepted=%s\n' "$expires" "$accepted" >>"$GITHUB_OUTPUT"
+  fi
+  exit 0
+fi
 if [[ -s $tmp/blocking ]]; then
-  while IFS=$'\t' read -r name package id severity; do
+  while IFS=$'\t' read -r name package id severity _; do
     echo "::error::$name has a fixable $severity finding in $package ($id)"
   done <"$tmp/blocking"
   exit 1
