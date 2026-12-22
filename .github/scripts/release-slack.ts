@@ -27,8 +27,10 @@ export async function main(io: Io): Promise<number> {
       steps.every((step) => step.result === "success") && /^\d+\.\d+\.\d+$/.test(ctx.branch);
     const title = ok ? "OPAL Helm chart published" : "OPAL Helm chart release incomplete";
     const text = `${title} · ${escapeMrkdwn(ctx.repo)} · ${codeSpan(ctx.branch)}`;
+    const guide = `${ctx.repoUrl}/blob/${ctx.branch}/README.md#install-a-published-version`;
     const detail = ok
-      ? `<${ctx.repoUrl}/releases/tag/${ctx.branch}|GitHub release> · ${codeSpan("helm upgrade --install opal permitio/opal --version " + ctx.branch)}`
+      ? `<${ctx.repoUrl}/releases/tag/${ctx.branch}|GitHub release> · ` +
+        `<${guide}|Installation and migration steps>`
       : steps.map((step) => `${step.name} ${ended(step.result)}`).join(" · ");
     return {
       secretName: SECRET_NAME,

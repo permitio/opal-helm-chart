@@ -20,8 +20,13 @@ if is_draft=$(gh release view "$version" --json isDraft --jq .isDraft); then
     exit 1
   fi
 else
-  gh release create "$version" --verify-tag --draft --generate-notes \
-    "$archive" SHA256SUMS sbom.cdx.json
+  create=(gh release create "$version" --verify-tag --draft --generate-notes)
+  if [[ $version == 0.1.0 ]]; then
+    guide="https://github.com/$GITHUB_REPOSITORY/blob/$version/docs/migration-0.1.0.md"
+    create+=(--notes "**Before upgrading from 0.0.30**, create separate authentication Secrets for
+OPAL Server and Client and review your PostgreSQL 19 settings. [Migration guide]($guide)")
+  fi
+  "${create[@]}" "$archive" SHA256SUMS sbom.cdx.json
 fi
 gh release download "$version" --dir "$draft"
 diff -qr "$build" "$draft"
@@ -38,14 +43,15 @@ fi
 
 # A GITHUB_TOKEN push does not itself trigger a branch-based Pages deployment.
 gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
-for attempt in {1..20}; do
+# Allow one ten-minute Pages cache lifetime plus two minutes for the build.
+for attempt in {1..48}; do
   if helm pull opal --repo https://permitio.github.io/opal-helm-chart \
     --version "$version" --destination "$RUNNER_TEMP"; then
     cmp "$archive" "$RUNNER_TEMP/$archive"
     gh release edit "$version" --draft=false
     exit 0
   fi
-  echo "Waiting for Pages to serve chart $version ($attempt/20)"
+  echo "Waiting for Pages to serve chart $version ($attempt/48)"
   sleep 15
 done
 echo "Pages did not serve chart $version. The GitHub release is still a draft." >&2

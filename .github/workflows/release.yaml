@@ -81,7 +81,7 @@ jobs:
     needs: build
     environment: release
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: write
       pages: write

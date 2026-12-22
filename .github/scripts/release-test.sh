@@ -54,8 +54,12 @@ helm repo index "$pages"
 "$scripts/release-package.sh" 2.0.0 "$build"
 archive=$build/opal-2.0.0.tgz
 (cd "$build" && sha256sum -c SHA256SUMS)
-jq -e '.metadata.component.version == "2.0.0" and (.components | length > 0)' \
-  "$build/sbom.cdx.json" >/dev/null
+# actions/attest uses all three top-level fields to recognize CycloneDX.
+jq -e '
+  .bomFormat == "CycloneDX" and .specVersion == "1.6" and
+  (.serialNumber | test("^urn:uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")) and
+  .metadata.component.version == "2.0.0" and (.components | length > 0)
+' "$build/sbom.cdx.json" >/dev/null
 "$scripts/release-index.sh" "$archive" "$pages"
 "$scripts/release-index.sh" "$archive" "$pages"
 cmp "$archive" "$pages/opal-2.0.0.tgz"

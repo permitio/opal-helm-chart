@@ -23,6 +23,7 @@ yq -o=json '.' .github/workflows/master.yaml | jq -e '
   (.jobs.ci.needs | sort) == (.jobs | del(.ci, .notify) | keys) and
   (.jobs.ci.needs | contains(["secret-scan","audit","chart","chart-scan","e2e",
                               "dependency-review"])) and
+  (.jobs.e2e.strategy.matrix.scenario | sort) == ["install","upgrade"] and
   (.jobs["dependency-review"].steps | any(
     (.uses | startswith("actions/dependency-review-action@")) and
     .with["fail-on-severity"]=="high")) and
