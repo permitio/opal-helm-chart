@@ -93,6 +93,10 @@ OPAL Server 0.10.0 then watches **master**. Set the branch explicitly when your 
 | `server.securityContext`, `client.securityContext` | Set pod security options. Use `containerSecurityContext` for the container. Explicit settings take precedence over OpenShift defaults. |
 | `image.server`, `image.client`, `image.pgsql` | Override the registry, repository, tag or SHA-256 digest. A custom tag or repository needs its own digest to stay pinned. |
 
+To use an external source, set `server.dataConfigSources.external_source_url` to the
+endpoint URL. Leave `config.entries` empty. OPAL accepts either an external URL or
+static entries, and the chart rejects a configuration that supplies both.
+
 If a server Secret supplies `OPAL_DATA_CONFIG_SOURCES`, set
 `client.extraEnv.OPAL_DATA_UPDATER_ENABLED: "True"` explicitly. Helm cannot inspect the source
 configuration inside that Secret during an offline render.
