@@ -14,7 +14,12 @@ sha256sum -c SHA256SUMS
 "$GITHUB_WORKSPACE/.github/scripts/release-index.sh" "$archive" "$pages"
 
 # A rerun can use a previous draft only if every asset is byte-identical.
-if ! gh release view "$version" --json isDraft --jq .isDraft | grep -qx true; then
+if is_draft=$(gh release view "$version" --json isDraft --jq .isDraft); then
+  if [[ $is_draft != true ]]; then
+    echo "Release $version is already public. Refusing to overwrite it." >&2
+    exit 1
+  fi
+else
   gh release create "$version" --verify-tag --draft --generate-notes \
     "$archive" SHA256SUMS sbom.cdx.json
 fi
