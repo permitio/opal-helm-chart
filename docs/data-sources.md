@@ -1,6 +1,6 @@
 # Choose a data source
 
-Start with the [authenticated installation](../README.md#install-this-checkout-with-authentication).
+Start with the [authenticated installation](../README.md#prepare-authentication-secrets).
 These examples use OPAL 0.10 and write to `data.users` in OPA. Pick one for that path.
 Replace the example URLs with your own.
 
@@ -70,5 +70,5 @@ OPAL Client then fetches the document at the listed URL.
 - If `GET /data/config` returns 502 with server fetching enabled, check that the server can
   reach the configuration service and that it accepts the bearer header and returns `entries`.
 - If configuration succeeds, check that the client can reach the document URL and receives JSON.
-  With the [OPA port forwarded](../README.md#install-this-checkout-with-authentication),
+  With the [OPA port forwarded](../README.md#verify-the-installation),
   verify the `result` field at `http://127.0.0.1:8181/v1/data/users` locally.

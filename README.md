@@ -8,93 +8,115 @@ Use [OPAL](https://github.com/permitio/opal) to keep Kubernetes workloads in syn
 to policy and data. OPAL Server watches a Git repository. OPAL Client receives updates and loads
 them into its embedded Open Policy Agent (OPA). Your application queries OPA on port `8181`.
 
-[OPAL documentation](https://docs.opal.ac/) · [Chart versions](https://permitio.github.io/opal-helm-chart/index.yaml) · [Values](values.yaml) · [Schema](values.schema.json)
+[Kubernetes tutorial](https://docs.opal.ac/tutorials/helm-chart-for-kubernetes/) ·
+[Chart versions](https://permitio.github.io/opal-helm-chart/index.yaml) ·
+[Values](values.yaml) · [Schema](values.schema.json)
 
 ## Install a published version
 
-Already running chart 0.0.30? Follow the [0.1.0 migration guide][migration] before upgrading.
-The new defaults require authentication Secrets and replace the built-in broadcast database.
+Chart [0.1.0](https://github.com/permitio/opal-helm-chart/releases/tag/0.1.0) deploys
+**OPAL Server and Client 0.10.0**. Helm 3 and 4 can install the package directly from the
+Helm repository hosted on GitHub Pages without a local checkout.
 
-For a fresh installation, check which chart versions the repository serves.
+**Upgrading from 0.0.30?** Follow the [migration guide][migration] first. The new defaults
+require authentication Secrets and replace the built-in broadcast database.
+
+For a fresh install, confirm your Kubernetes context and add the Helm repository.
 
 ```sh
+kubectl config current-context
 helm repo add permitio https://permitio.github.io/opal-helm-chart
 helm repo update permitio
 helm search repo permitio/opal --versions
-```
-
-Once `0.1.0` appears in the list, create the namespace and
-[authentication Secrets](#install-this-checkout-with-authentication) first. Then install and
-test the published package.
-
-```sh
 helm show values permitio/opal --version 0.1.0
-helm install opal permitio/opal --version 0.1.0 -n opal --wait
-helm test opal -n opal --logs
 ```
 
-CI tests the pinned server and client together for authentication and policy changes.
-When overriding images, pin both digests and rerun the [policy update test](CONTRIBUTING.md#exercise-a-policy-update).
+### Prepare authentication Secrets
 
-## Install this checkout with authentication
+The default installation uses two Kubernetes Secrets in the `opal` namespace. OPAL Server
+signs client tokens. Keep its RSA private key and master token on the server.
 
-OPAL 0.10 requires keys. Use your secret manager to create two Kubernetes Secrets in the
-release namespace. The server signs client tokens. The client never needs the signing key.
-
-| Secret | Required entries |
-| --- | --- |
-| `opal-server-auth` | `OPAL_AUTH_PUBLIC_KEY`, `OPAL_AUTH_PRIVATE_KEY` and a random `OPAL_POLICY_REPO_WEBHOOK_SECRET` of at least 16 characters, even for polling |
-| `opal-client-auth` | The same `OPAL_AUTH_PUBLIC_KEY` and an unexpired `OPAL_CLIENT_TOKEN` with type `client` |
+- **`opal-server-auth`** needs `OPAL_AUTH_PUBLIC_KEY`, `OPAL_AUTH_PRIVATE_KEY` and a random
+  `OPAL_POLICY_REPO_WEBHOOK_SECRET` of at least 16 characters, even for polling.
+- **`opal-client-auth`** needs the same `OPAL_AUTH_PUBLIC_KEY` and an unexpired
+  `OPAL_CLIENT_TOKEN` of type `client` signed by the server.
 
 Use the default OpenSSH format for the public key, or include `OPAL_AUTH_PUBLIC_KEY_FORMAT=pem`
 in both Secrets for PEM. The private key uses PEM. Replace line breaks in PEM values with
 underscores. For an encrypted key, add `OPAL_AUTH_PRIVATE_KEY_PASSPHRASE` to the server Secret.
-If you issue tokens using the server's `/token` endpoint, configure `OPAL_AUTH_MASTER_TOKEN`
-only on the server. See [OPAL's upgrade guide](https://docs.opal.ac/release-updates#before-you-upgrade).
+See [OPAL's key requirements](https://docs.opal.ac/release-updates#before-you-upgrade).
 
-If you already have one environment file per component, keep them outside the checkout with
-restricted permissions. Create the namespace and Secrets for a new installation.
+Provision the Secrets using your secret manager or restricted environment files outside Git.
+For the commands below, set `SERVER_ENV_FILE` and `CLIENT_ENV_FILE` to the respective file paths.
+If you need this server to issue a token, add `OPAL_AUTH_MASTER_TOKEN` to the server file first.
 
 ```sh
 kubectl create namespace opal
 kubectl -n opal create secret generic opal-server-auth --from-env-file="$SERVER_ENV_FILE"
+```
+
+Never commit credentials or pass them as Helm values. OPAL authentication protects the OPAL
+APIs. Restrict access to the embedded [OPA API](#authorize-requests-to-opa) separately.
+
+### Install the chart
+
+The default installation tracks an example policy repository. To use your own from the start,
+save [your policy settings](#connect-your-policy-repository) and add `-f values.local.yaml`
+to each install and upgrade command. Choose one of the following paths.
+
+**If you already have a client token**, create the client Secret and install both components.
+
+```sh
 kubectl -n opal create secret generic opal-client-auth --from-env-file="$CLIENT_ENV_FILE"
+helm install opal permitio/opal --version 0.1.0 -n opal --wait
 ```
 
-To install the source chart, run these commands from the repository root.
+**If you need the server to issue your first token**, start it without the client.
 
 ```sh
-helm lint . --strict
-helm upgrade --install opal . --namespace opal --wait
-helm test opal --namespace opal --logs
+helm install opal permitio/opal --version 0.1.0 -n opal --set client.enabled=false --wait
+kubectl -n opal port-forward service/opal-server 7002:7002
 ```
 
-For an isolated example that generates temporary keys, starts the server, requests a signed
-token and verifies a policy change, follow the [k3d walkthrough](CONTRIBUTING.md#exercise-a-policy-update).
-The example uses disposable credentials. Never commit credentials or set them on the Helm command line.
-
-The default install tracks an example policy repository. Verify that the client is ready,
-then forward the OPA port to your machine.
+In another terminal, [request a client token][token] with an expiry from the forwarded server
+at `http://127.0.0.1:7002`. Store the returned token as `OPAL_CLIENT_TOKEN` alongside the
+public key in the client file. Stop the port forward and enable the client.
 
 ```sh
+kubectl -n opal create secret generic opal-client-auth --from-env-file="$CLIENT_ENV_FILE"
+helm upgrade opal permitio/opal --version 0.1.0 -n opal --reset-values --wait
+```
+
+### Verify the installation
+
+Once both components are running, test OPA health and forward its port to your machine.
+
+```sh
+helm test opal -n opal --logs
 kubectl get pods -n opal
 kubectl port-forward -n opal service/opal-client 8181:8181
 ```
 
 In another terminal, run `curl -fsS http://127.0.0.1:8181/health`. A healthy agent returns HTTP 200.
-Use `curl -fsS http://127.0.0.1:8181/v1/policies` to inspect the policies it loaded.
+With the default OPA settings, `curl -fsS http://127.0.0.1:8181/v1/policies` lists the policies.
 To remove the release, run `helm uninstall opal -n opal`.
 
 ## Connect your policy repository
 
-Save the settings you need in `values.local.yaml`. Run
-`helm upgrade --install opal . -n opal -f values.local.yaml --wait` to apply them.
+Save your repository URL and branch in `values.local.yaml`.
 
 ```yaml
 server:
   policyRepoUrl: https://github.com/your-org/policies
   policyRepoMainBranch: main
   pollingInterval: 30
+```
+
+To switch the example installation to your own policies, apply the file to the same release.
+
+```sh
+helm upgrade opal permitio/opal --version 0.1.0 -n opal -f values.local.yaml --wait
+helm test opal -n opal --logs
 ```
 
 The chart omits `OPAL_POLICY_REPO_MAIN_BRANCH` when `server.policyRepoMainBranch` is unset.
@@ -280,6 +302,23 @@ window and review your existing values before replacing any pods. The
 [migration guide][migration] covers credentials, PostgreSQL, GitOps, a staged upgrade
 for issuing a client token, verification and rollback.
 
+## Install this checkout with authentication
+
+For chart development, [prepare both Secrets](#prepare-authentication-secrets) in a fresh
+`opal` namespace and run these commands from the repository root.
+
+```sh
+helm lint . --strict
+helm upgrade --install opal . --namespace opal --wait
+helm test opal --namespace opal --logs
+```
+
+The [k3d walkthrough](CONTRIBUTING.md#exercise-a-policy-update) generates temporary keys,
+starts the server, requests a signed token and verifies a policy change. CI tests the
+pinned server and client together. If you override the images, pin both digests and rerun
+the policy update test.
+
+[token]: https://docs.opal.ac/getting-started/running-opal/run-opal-client/obtain-jwt-token
 [migration]: https://github.com/permitio/opal-helm-chart/blob/master/docs/migration-0.1.0.md
 
 See [Contributing](CONTRIBUTING.md) for local checks and artifact verification.

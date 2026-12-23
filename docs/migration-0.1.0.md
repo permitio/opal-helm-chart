@@ -69,12 +69,19 @@ repository override, the chart uses an example policy. Do not use `--reuse-value
 
 ## Upgrade and check the release
 
-Once 0.1.0 is available from the [chart repository], download and [verify the package].
-Render privately because generated manifests can contain Secrets.
+Download the published chart from the [chart repository] and compare its SHA-256 digest
+with the [release checksums]. Stop if the digest differs.
 
 ```sh
-helm repo update permitio
-helm pull permitio/opal --version 0.1.0
+helm pull opal --repo https://permitio.github.io/opal-helm-chart --version 0.1.0
+sha256sum opal-0.1.0.tgz
+```
+
+Set `version=0.1.0` and run the two [attestation checks] on the downloaded archive.
+Render the same archive with your new values. The command discards the manifests because
+they can contain Secrets.
+
+```sh
 helm template opal ./opal-0.1.0.tgz -n opal --is-upgrade -f values.local.yaml > /dev/null
 ```
 
@@ -120,6 +127,7 @@ data synchronization and repeat the allow and deny checks before accepting reque
 
 [OPA 1.x]: https://docs.opal.ac/tutorials/opa-version-migration/
 [OPAL's upgrade notes]: https://docs.opal.ac/release-updates/#before-you-upgrade
-[server and client Secrets]: ../README.md#install-this-checkout-with-authentication
+[server and client Secrets]: ../README.md#prepare-authentication-secrets
 [chart repository]: ../README.md#install-a-published-version
-[verify the package]: ../CONTRIBUTING.md#security-and-publishing
+[release checksums]: https://github.com/permitio/opal-helm-chart/releases/download/0.1.0/SHA256SUMS
+[attestation checks]: ../CONTRIBUTING.md#security-and-publishing

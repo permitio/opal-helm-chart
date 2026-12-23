@@ -1,6 +1,6 @@
 # Authorize requests to the embedded OPA
 
-[OPAL authentication](../README.md#install-this-checkout-with-authentication) secures the OPAL
+[OPAL authentication](../README.md#prepare-authentication-secrets) secures the OPAL
 APIs. OPA has its own HTTP API on port `8181`. This example lets OPAL Client read and write
 policies and data. Everyone else can only call `GET /health`, which the client calls without
 a token at startup.
@@ -52,10 +52,12 @@ for traffic between pods. This example uses HTTP.
 
 ## Check the policy
 
-Run these commands from the chart root with the example release and namespace.
+For the [published chart](../README.md#install-a-published-version), use the same Helm
+repository alias, release and namespace as in the installation guide. Keep all your
+existing settings in `values.local.yaml` alongside the OPA configuration.
 
 ```sh
-helm upgrade --install opal . -n opal -f values.local.yaml --wait
+helm upgrade opal permitio/opal --version 0.1.0 -n opal -f values.local.yaml --wait
 kubectl -n opal port-forward service/opal-client 8181:8181
 ```
 
