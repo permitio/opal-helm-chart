@@ -13,6 +13,8 @@ STUB
 cat >"$tmp/trivy" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
+# Without its packages, a target without findings looks like one that was not read.
+[[ " $* " == *' --list-all-pkgs '* ]] || exit 1
 while [[ "$1" != --output ]]; do shift; done
 image=${!#}
 case "$TEST_RESULT" in
@@ -97,17 +99,38 @@ SCAN_REPORT_DIR="$tmp/reports" expect high 1 "$tmp/opal-0.0.0.tgz"
 expect pip 0 "$tmp/opal-0.0.0.tgz"
 test "$(grep -c 'CVE-2025-47273.*accepted' "$tmp/log")" -eq 2
 TEST_DAY=2027-02-06 expect pip 1 "$tmp/opal-0.0.0.tgz"
+test "$(grep -c 'CVE-2025-47273.*expired' "$tmp/log")" -eq 2
 TEST_DAY=2027-02-07 expect pip 1
 for change in installed missing layer other version critical duplicate extra; do
   expect "pip-$change" 1
 done
-SCAN_REPORT_DIR="$tmp/reports" GITHUB_OUTPUT="$tmp/output" expect pip 0
-grep -qx 'pip_accepted=opal-client,opal-server' "$tmp/output"
-grep -qx 'pip_expires=2027-02-06' "$tmp/output"
-jq -e '.Results[0].Vulnerabilities[0].VulnerabilityID=="CVE-2025-47273"' \
-  "$tmp/reports/image-2.json" >/dev/null
+# The weekly message says how many of the two reviewed images no longer match, whatever the day.
+expect_unmatched() {
+  : >"$tmp/output"
+  SCAN_REPORT_DIR="$tmp/reports" GITHUB_OUTPUT="$tmp/output" expect "$1" 0 "${3:-.}"
+  diff <(echo "pip_unmatched=$2") "$tmp/output"
+}
+expect_unmatched clean 2
+expect_unmatched pip-critical 2
+expect_unmatched pip-installed 2
+TEST_DAY=2027-02-06 expect_unmatched pip 0
+expect_unmatched pip 0
+
+# The weekly message names the container of each report, and its review is of the gate's findings
+# until the gate's last day.
+yq -o=json '.' .github/workflows/security.yml |
+  jq -er '.jobs.notify.steps[] | select(.id == "post") | .with.config' >"$tmp/config.json"
+jq -r '.parts[] | select(.format == "trivy") | .files[] | [.file, .name] | @tsv' \
+  "$tmp/config.json" >"$tmp/shown"
+awk -F '\t' '{print "${{ runner.temp }}/trivy/image-" NR ".json\t" $1}' \
+  "$tmp/reports/containers.tsv" | diff - "$tmp/shown"
+jq -r '.accept[] | [.report, .package, .id, .version, .until] | @tsv' \
+  "$tmp/config.json" | sort >"$tmp/review"
+awk -F '\t' -v OFS='\t' '$6 == "accepted" {print $1, $2, $3, $5, "2027-02-05"}' \
+  "$tmp/reports/findings.tsv" | sort | diff - "$tmp/review"
 tar -xzf "$tmp/opal-0.0.0.tgz" -C "$tmp"
 sed -i.bak 's/sha256:7d3f9db9/sha256:12345678/' "$tmp/opal/templates/_utils.tpl"
+expect_unmatched pip 1 "$tmp/opal"
 expect pip 1 "$tmp/opal"
 grep -q 'opal-client.*blocking' "$tmp/log"
 grep -q 'opal-server.*accepted' "$tmp/log"

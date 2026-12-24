@@ -27,6 +27,22 @@ Inspect the diff for each affected installation before committing it. Check both
 listed in [.github/scripts/ci-tools.lock](.github/scripts/ci-tools.lock).
 Run `node .github/scripts/slack-previews.ts` to render local examples. Keep previews out of Git.
 
+## Slack messages
+
+The `notify` jobs post with the action
+[permitio/actions/slack-notify](https://github.com/permitio/actions/tree/main/slack-notify):
+`master.yaml` when CI does not pass on `master`, `release.yaml` for each release and `security.yml`
+for each weekly scan. To change a message, change the `config` of its step. The README of the action
+lists the options.
+
+To try a message without posting it, copy the step with `dry-run: true` into a workflow that runs on
+your pull request, and remove it before the merge. The step fails when Slack would not take the
+message, and its output `payload` is the message as JSON. Do not print the payload of a security
+message: it holds every finding, and the logs are public.
+
+The last step of each of these jobs uses `curl` when the action did not start. Slack reads its text
+as it is, so never add a tag, a branch or other outside text to it.
+
 ## Exercise a policy update
 
 In a disposable k3d cluster with Docker and OpenSSL installed, use the following commands. The cluster
@@ -71,7 +87,8 @@ the package index code affected by
 The [matcher](.github/scripts/image-findings.jq) requires the exact client or server digest
 and package evidence. The [gate](.github/scripts/ci-scan.sh) enforces the UTC cutoff.
 Weekly reports retain the original findings. Remove the exception when it stops matching.
-Do not carry it forward to new images.
+Do not carry it forward to new images. The `accept` list and the pip SBOM check in
+[security.yml](.github/workflows/security.yml) hold the same review for Slack. Remove them with it.
 
 The release workflow accepts numeric `X.Y.Z` tags on commits reachable from `master`.
 Publishing requires environment approval. A normal pull request never publishes a chart.
