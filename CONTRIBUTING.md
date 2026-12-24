@@ -6,9 +6,7 @@ test for changes to the chart. Explain any change to defaults or an existing ins
 ## Check a change
 
 Use the tools in [.tool-versions](.tool-versions), plus Git, Bash, jq and kubectl.
-Use the pnpm version in [package.json](package.json) for the notification tests.
-The workflow tests use Mike Farah's yq. Node runs the notification tests without a webhook.
-The package manager installs only the pinned development tools for formatting and type checks.
+The workflow tests use Mike Farah's yq.
 
 ```sh
 prek install
@@ -18,14 +16,12 @@ test/render/test.sh
 .github/scripts/ci-scan-test.sh
 .github/scripts/scan-history-test.sh
 .github/scripts/upload-history-test.sh
-.github/scripts/check-slack.sh
 .github/scripts/release-test.sh
 ```
 
 Run `UPDATE_SNAPSHOTS=1 test/linter/test.sh` after an intentional render change.
 Inspect the diff for each affected installation before committing it. Check both Helm versions
 listed in [.github/scripts/ci-tools.lock](.github/scripts/ci-tools.lock).
-Run `node .github/scripts/slack-previews.ts` to render local examples. Keep previews out of Git.
 
 ## Slack messages
 

@@ -18,14 +18,6 @@ k3d
 k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64
 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
 
-node
-https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.xz
-8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
-
-pnpm
-pnpm/pnpm/releases/download/v12.29.0/pnpm-linux-x64.tar.gz
-a53b536f534d100d1b1d7e7409495910bd52b2014a73156ae1dd463db8b61eaf
-
 prek
 j178/prek/releases/download/v0.6.1/prek-x86_64-unknown-linux-gnu.tar.gz
 4b227c3b6c6d0cba663971b1e0ad5a9c10eae0cc40bf5690778201e08be5c9b5

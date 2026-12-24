@@ -1,20 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# GitHub refuses npm update PRs that edit files under .github.
-yq -o=json '.' .github/dependabot.yml | jq -e '
-  [.updates[] | select(.["package-ecosystem"] == "npm") | .directory] == ["/"]
-' >/dev/null || {
-  echo "Point Dependabot npm updates at the repository root" >&2
-  exit 1
-}
-for manifest in package.json pnpm-lock.yaml pnpm-workspace.yaml; do
-  if [[ ! -f $manifest || -e .github/scripts/$manifest ]]; then
-    echo "Keep $manifest at the repository root for Dependabot" >&2
-    exit 1
-  fi
-done
-
 # Post-merge notifications are downstream of CI, never a prerequisite.
 yq -o=json '.' .github/workflows/master.yaml | jq -e '
   .on == {"pull_request":null,"push":{"branches":["master"]},"workflow_call":null} and

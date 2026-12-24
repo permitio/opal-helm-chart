@@ -26,10 +26,7 @@ for tool in "$@"; do
   case "$tool" in
     helm3 | helm4) name=helm ;;
   esac
-  if [[ $tool == pnpm ]]; then
-    # The standalone pnpm executable needs the adjacent dist directory.
-    tar -xf "$file" -C "$bin" pnpm dist
-  elif [[ "$url" == *.tar.* ]]; then
+  if [[ "$url" == *.tar.* ]]; then
     path=$(tar -tf "$file" | grep -E "(^|/)$name$")
     tar -xOf "$file" "$path" >"$bin/$name"
   else
