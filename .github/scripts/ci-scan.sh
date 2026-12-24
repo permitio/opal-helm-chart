@@ -26,7 +26,7 @@ scan() {
     report="$dir/image-$index.json"
     echo "Scanning $name ($image)"
     trivy image --image-src remote --scanners vuln --ignore-unfixed \
-      --severity HIGH,CRITICAL --format json --output "$report" "$image"
+      --severity HIGH,CRITICAL --list-all-pkgs --format json --output "$report" "$image"
     # A missing result, mismatched artifact or partial finding cannot certify an image.
     jq -es --arg image "$image" '
       def text: type == "string" and length > 0;
@@ -65,7 +65,7 @@ while IFS=$'\t' read -r name _; do
     -f .github/scripts/image-findings.jq "$dir/image-$index.json" >>"$dir/findings.tsv"
 done <"$dir/containers.tsv"
 awk -F '\t' '$6 != "accepted" || ++seen[$1] > 1' "$dir/findings.tsv" >"$tmp/blocking"
-accepted=$(awk -F '\t' '$6 == "accepted" {print $1}' "$dir/findings.tsv" | paste -sd, -)
+matched=$(awk -F '\t' '$6 != "blocking"' "$dir/findings.tsv" | wc -l)
 {
   echo '### Fixable high and critical image findings'
   echo "Total $(wc -l <"$dir/findings.tsv"), blocking $(wc -l <"$tmp/blocking")"
@@ -79,7 +79,8 @@ if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
 fi
 if [[ $dir != "$tmp" ]]; then
   if [[ -n ${GITHUB_OUTPUT:-} ]]; then
-    printf 'pip_expires=%s\npip_accepted=%s\n' "$expires" "$accepted" >>"$GITHUB_OUTPUT"
+    # The review is of two images. security.yml says in Slack when one no longer matches.
+    echo "pip_unmatched=$((2 - matched))" >>"$GITHUB_OUTPUT"
   fi
   exit 0
 fi

@@ -112,18 +112,6 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: .github/scripts/ci-schema.sh
 
-  notifications:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: .github/scripts/ci-tools.sh node pnpm yq
-      - run: .github/scripts/check-slack.sh
-
   chart-scan:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -164,7 +152,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [audit, dependency-review, secret-scan, chart, notifications, chart-scan, e2e]
+    needs: [audit, dependency-review, secret-scan, chart, chart-scan, e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
@@ -190,19 +178,26 @@ jobs:
     permissions: {}
     steps:
       - name: Report a failed or cancelled master build
+        id: post
         if: always()
+        uses: permitio/actions/slack-notify@6b18f2be28883bd66ee2efdf44cdf98fa789cc4d # v1.0.0
+        with:
+          webhook-url: ${{ secrets.PERMITIO_RND_SLACK_WEBHOOK_URL }}
+          message: checks
+          needs: ${{ toJSON(needs) }}
+          config: |
+            { "title": "OPAL Helm chart CI" }
+      # The action did not start, so it could not report this itself. This step needs nothing but
+      # the runner. Slack reads its text as it is, so it holds no tag, branch or other outside text.
+      - name: Post that the message was not posted
+        if: ${{ always() && steps.post.outputs.outcome == '' }}
         env:
           WEBHOOK: ${{ secrets.PERMITIO_RND_SLACK_WEBHOOK_URL }}
+          TEXT: >-
+            :x: OPAL Helm chart CI did not pass on master, and its message was not posted.
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          set -euo pipefail
-          if [[ ! $WEBHOOK =~ ^https://hooks\.slack\.com/services/[A-Za-z0-9_/-]+$ ]]; then
-            echo "::error::Configure the R&D Slack webhook."
-            exit 1
-          fi
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          jq -n --arg run "$url" \
-            '{text: ("OPAL Helm chart CI did not pass on master. <" + $run + "|View run>"),
-              unfurl_links: false, unfurl_media: false}' >"$RUNNER_TEMP/ci.json"
-          printf 'url = "%s"\n' "$WEBHOOK" | curl --config - --fail --silent --show-error \
-            --max-time 10 --retry 2 --header 'Content-Type: application/json' \
-            --data-binary "@$RUNNER_TEMP/ci.json" >/dev/null
+          jq -n --arg text "$TEXT <$RUN|View the run>" '{text: $text}' |
+            curl --fail --silent --show-error --proto '=https' --max-time 10 --retry 2 \
+              --header 'Content-Type: application/json' --data-binary @- \
+              --config <(printf 'url = "%s"\n' "$WEBHOOK") >/dev/null

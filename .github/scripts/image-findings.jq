@@ -27,10 +27,11 @@ def vendored_reference($result):
     any($packages[]; .Name == "setuptools" and .Version == "70.3.0" and .FilePath == null and
       .Identifier == $finding.PkgIdentifier));
 
-(reviewed_image and $today < $expires and
+(reviewed_image and
   ([.Results[].Vulnerabilities[]? | select(.VulnerabilityID == "CVE-2025-47273")] | length) == 1
 ) as $eligible |
+(if $today < $expires then "accepted" else "expired" end) as $review |
 .Results[] as $result |
 $result.Vulnerabilities[]? |
 [$name, .PkgName, .VulnerabilityID, .Severity, .InstalledVersion,
-  (if $eligible and vendored_reference($result) then "accepted" else "blocking" end)] | @tsv
+  (if $eligible and vendored_reference($result) then $review else "blocking" end)] | @tsv

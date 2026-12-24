@@ -14,8 +14,6 @@ kubeconfig
 *.local.yaml
 values-dev.yaml
 values-private.yaml
-node_modules/
-slack-previews/
 reports/
 __pycache__/
 .venv/
