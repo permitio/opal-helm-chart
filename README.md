@@ -216,6 +216,12 @@ Both components support `serviceAccount.create`, `name`, `annotations` and `auto
 To reuse an account, set `name` and leave `create` false. No RBAC permissions are granted.
 Enable token mounting only if the workload needs to call the Kubernetes API.
 
+### Use HTTPS between the client and the server
+
+The client connects to the server over plain HTTP inside the cluster by default. The
+[HTTPS guide](docs/https.md) shows how to put an Ingress with TLS in front of the server,
+set `client.serverUrl` to its `https://` URL and trust a private certificate authority.
+
 ### Authorize requests to OPA
 
 Use `client.opaStartupData` to mount non-sensitive files for the embedded OPA process.
