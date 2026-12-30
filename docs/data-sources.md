@@ -65,8 +65,9 @@ OPAL Client then fetches the document at the listed URL.
 
 - If the client reports a closed `/ws` connection and `/healthcheck` returns 503, check both
   components' logs and the server Service endpoints first. For a shared release, leave
-  `client.serverUrl` empty so Helm selects the server Service. Verify the client token is
-  valid and both components use the same public key.
+  `client.serverUrl` empty so Helm selects the server Service, unless you
+  [connect over HTTPS](https.md). Verify the client token is valid and both components use
+  the same public key.
 - If `GET /data/config` returns 502 with server fetching enabled, check that the server can
   reach the configuration service and that it accepts the bearer header and returns `entries`.
 - If configuration succeeds, check that the client can reach the document URL and receives JSON.

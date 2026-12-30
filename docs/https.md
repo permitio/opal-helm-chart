@@ -46,7 +46,8 @@ extraObjects:
 - **Access:** This route reaches every OPAL Server API, including the one that issues tokens.
   Keep [authentication](../README.md#prepare-authentication-secrets) on and the controller
   reachable only from the networks your clients use.
-- **Behind the controller:** The controller forwards plain HTTP to the server pod.
+- **Behind the controller:** The controller forwards plain HTTP to the server pod, so that
+  part of the way stays unencrypted. Use a service mesh if you need to encrypt it too.
 
 If you have not configured a [data source](data-sources.md), also turn off the client's data
 updater. The chart does this by itself only while `client.serverUrl` is empty.
@@ -74,6 +75,9 @@ client:
       -----END CERTIFICATE-----
 ```
 
+OPAL Client 0.10.0 refuses a CA certificate without the `keyUsage` extension. If you create the
+CA with `openssl req -x509`, add `-addext keyUsage=critical,keyCertSign,cRLSign`.
+
 The client still verifies certificates. It then trusts **only** the CAs in this file, for the
 server and for every data source it loads over HTTPS. If a data source uses another CA, add
 that CA's certificate to the file too. OPA does not load the file, because
@@ -83,9 +87,13 @@ that CA's certificate to the file too. OPA does not load the file, because
 
 ```sh
 helm upgrade opal permitio/opal --version 0.1.0 -n opal -f values.local.yaml --wait
-helm test opal -n opal --logs
-kubectl -n opal logs deployment/opal-client
+kubectl -n opal logs -l opal.ac/role=client --prefix --tail=100
 ```
 
-If the log says `certificate verify failed`, the client does not trust the issuer, or the
-certificate is not valid for the host name in `client.serverUrl`.
+With `--wait`, the upgrade succeeds only once the new client pod has loaded the policies from
+the server. If it times out, look for the new pod in the log. The previous client pod keeps
+running, so `helm test` can still pass.
+
+If the log says `certificate verify failed`, the rest of the message gives the reason: the
+client does not trust the issuer, the certificate is not valid for the host name in
+`client.serverUrl`, or a certificate lacks a required extension.
