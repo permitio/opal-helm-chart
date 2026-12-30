@@ -309,7 +309,7 @@ check "custom image tags only receive an explicitly requested digest" '
   --set "image.client.digest=sha256:$(printf 'a%.0s' {1..64})"
 reject "sha256" --set image.client.digest=sha256:short
 
-for suite in authorization configmaps ignore scheduling; do
+for suite in authorization configmaps https ignore scheduling; do
   # shellcheck disable=SC1090 # Each named suite uses the shared render assertions in this file.
   source "test/render/$suite.sh"
 done
